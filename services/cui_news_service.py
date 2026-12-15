@@ -1,6 +1,7 @@
 """Collectors and SQLite storage service for CUI News & Updates Hub (Stage 1: Website & Public SIS)."""
 
 import hashlib
+import os
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
@@ -32,8 +33,8 @@ DEFAULT_SOURCES = [
         "source_key": "comsats_facebook",
         "source_name": "COMSATS Official Facebook",
         "source_url": "https://www.facebook.com/cuiofficial",
-        "source_type": "official_api_pending_review",
-        "is_enabled": 0,
+        "source_type": "meta_graph_api",
+        "is_enabled": 1,
     },
 ]
 
@@ -403,8 +404,90 @@ def _update_source_status(source_key, status, error_msg="", db_path=None):
     )
 
 
+def parse_facebook_graph_posts(payload):
+    """Parse posts returned by the official Meta Graph API /{page_id}/posts endpoint."""
+    posts = payload.get("data", []) if isinstance(payload, dict) else []
+    items = []
+    for post in posts:
+        raw_text = _clean_text(post.get("message") or post.get("story") or "")
+        if not raw_text:
+            continue
+        title = raw_text[:100] + ("..." if len(raw_text) > 100 else "")
+        created_time = str(post.get("created_time", ""))[:10]
+        permalink = post.get("permalink_url") or "https://www.facebook.com/cuiofficial"
+        items.append(
+            {
+                "source_key": "comsats_facebook",
+                "source_name": "COMSATS Official Facebook",
+                "title": title,
+                "category": "Facebook Official Update",
+                "published_date": created_time,
+                "summary": raw_text[:350],
+                "url": permalink,
+                "is_real_source": 1,
+            }
+        )
+    return items
+
+
+def get_facebook_integration_status():
+    """Report Meta Graph API availability without hardcoding secrets or bypassing restrictions."""
+    token = os.environ.get("META_GRAPH_ACCESS_TOKEN", "").strip()
+    page_id = os.environ.get("META_GRAPH_PAGE_ID", "cuiofficial").strip() or "cuiofficial"
+    api_version = os.environ.get("META_GRAPH_API_VERSION", "v21.0").strip() or "v21.0"
+    return {
+        "configured": bool(token),
+        "page_id": page_id,
+        "api_version": api_version,
+        "reason": (
+            "Authorized Meta Graph API token detected via META_GRAPH_ACCESS_TOKEN."
+            if token
+            else "Inactive: Meta Graph API requires META_GRAPH_ACCESS_TOKEN plus App Review, "
+            "Business Verification, and Page Public Content Access (PPCA) for third-party pages. "
+            "Unauthorized scraping is intentionally disabled."
+        ),
+    }
+
+
+def fetch_facebook_page_posts():
+    """
+    Fetch public posts from https://www.facebook.com/cuiofficial using ONLY the official
+    Meta Graph API when META_GRAPH_ACCESS_TOKEN is configured.
+    """
+    status = get_facebook_integration_status()
+    token = os.environ.get("META_GRAPH_ACCESS_TOKEN", "").strip()
+    if not token:
+        raise PermissionError(status["reason"])
+
+    endpoint = f"https://graph.facebook.com/{status['api_version']}/{status['page_id']}/posts"
+    params = {
+        "fields": "id,message,story,created_time,permalink_url",
+        "limit": 10,
+        "access_token": token,
+    }
+    response = requests.get(
+        endpoint,
+        params=params,
+        timeout=REQUEST_TIMEOUT_SECONDS,
+        headers=REQUEST_HEADERS,
+        verify=True,
+    )
+    response.raise_for_status()
+    payload = response.json()
+
+    collected = []
+    seen_hashes = set()
+    for item in parse_facebook_graph_posts(payload):
+        c_hash = compute_content_hash(item["source_key"], item["title"], item["url"])
+        if c_hash not in seen_hashes:
+            seen_hashes.add(c_hash)
+            item["content_hash"] = c_hash
+            collected.append(item)
+    return collected
+
+
 def sync_official_sources(notify=False, db_path=None):
-    """Run the COMSATS website and public SIS collectors and persist results safely."""
+    """Run official collectors (Website, Public SIS, and optional Meta Graph API) safely."""
     ensure_default_sources(db_path=db_path)
 
     results = {}
@@ -440,6 +523,50 @@ def sync_official_sources(notify=False, db_path=None):
                 "notifications_created": 0,
                 "error": err_text,
             }
+
+    fb_status = get_facebook_integration_status()
+    if fb_status["configured"]:
+        try:
+            fb_items = fetch_facebook_page_posts()
+            save_stats = save_news_items(fb_items, notify=notify, db_path=db_path)
+            _update_source_status(
+                "comsats_facebook",
+                f"OK via Meta Graph API ({len(fb_items)} fetched, {save_stats['inserted_count']} new)",
+                "",
+                db_path=db_path,
+            )
+            results["comsats_facebook"] = {
+                "ok": True,
+                "fetched": len(fb_items),
+                **save_stats,
+                "error": None,
+            }
+        except Exception as exc:
+            err_text = f"{type(exc).__name__}: {exc}"
+            _update_source_status("comsats_facebook", "Graph API Error", err_text, db_path=db_path)
+            results["comsats_facebook"] = {
+                "ok": False,
+                "fetched": 0,
+                "inserted_count": 0,
+                "skipped_duplicates": 0,
+                "notifications_created": 0,
+                "error": err_text,
+            }
+    else:
+        _update_source_status(
+            "comsats_facebook",
+            "Inactive (No Meta Graph API Token)",
+            "",
+            db_path=db_path,
+        )
+        results["comsats_facebook"] = {
+            "ok": False,
+            "fetched": 0,
+            "inserted_count": 0,
+            "skipped_duplicates": 0,
+            "notifications_created": 0,
+            "error": fb_status["reason"],
+        }
 
     return results
 

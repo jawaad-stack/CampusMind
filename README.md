@@ -26,18 +26,22 @@ The entire application runs locally on Windows 11 with **no paid API keys** and 
 
 ## 3. Features
 
-1. **Academic Dashboard (`Dashboard`):** Displays student profile (`Jawad Ullah`, `SP25-BSE-022`), enrolled course count, upcoming assignments, average attendance chart with policy threshold line, today's study schedule, recent marks, and unread notifications.
+1. **Academic Dashboard (`Dashboard`):** Displays student profile (`Jawad Ullah`, `SP25-BSE-022`), enrolled course count, upcoming assignments, average attendance chart with policy threshold line, today's study schedule, recent marks, unread notifications, and a preview of the latest official CUI news.
 2. **Course Management (`My Courses`):** Full SQLite CRUD (Add, View Details, Edit, Delete courses), assignment completion toggles, marks entry, and attendance tracking across 5 starter courses.
-3. **Smart Document Reader (`Smart Document Reader`):** Real OCR on JPG/JPEG/PNG images and scanned PDFs via Tesseract OCR, direct text extraction on text PDFs via PyMuPDF, regex academic parsing, editable pre-save review (deadlines unconfirmed by default), and SQLite document storage.
-4. **Campus Navigator (`Campus Navigator`):**
+3. **CUI News & Updates Hub (`CUI News & Updates`):**
+   - Collects real public announcements from `https://comsats.edu.pk/` and `https://sis.comsats.edu.pk/` with strict SSL verification (`verify=True`) and SHA-256 deduplication.
+   - Runs an independent background monitoring thread while CampusMind is open (`services/news_monitor.py`) plus a standalone CLI mode (`python -m services.news_monitor --once`) for Windows Task Scheduler when closed.
+   - Supports optional official Meta Graph API (`META_GRAPH_ACCESS_TOKEN`) for `https://www.facebook.com/cuiofficial` without unauthorized scraping, and clearly distinguishes real collected items (`Official Source`) from demonstration items (`Demonstration Sample`).
+4. **Smart Document Reader (`Smart Document Reader`):** Real OCR on JPG/JPEG/PNG images and scanned PDFs via Tesseract OCR, direct text extraction on text PDFs via PyMuPDF, regex academic parsing, editable pre-save review (deadlines unconfirmed by default), and SQLite document storage.
+5. **Campus Navigator (`Campus Navigator`):**
    - Displays the real **COMSATS University Islamabad (Park Road, Tarlai Kalan)** campus using a free, no-API-key Google Maps iframe embed (with Satellite / Road Map toggle, optional `GOOGLE_MAPS_API_KEY`, and Offline fallback mode).
    - Separately executes manual **BFS, DFS, IDS, UCS, and A*** on a schematic graph of verified CUI Islamabad locations, with Plotly route highlighting and side-by-side performance comparison.
-5. **Intelligent Study Planner (`Study Planner`):** Generates and optimizes weekly study timetables using manual **CSP (Backtracking + Forward Checking)**, **Hill Climbing (Simple, Steepest-Ascent, Stochastic)**, and **Genetic Algorithm**, and saves schedules to SQLite.
-6. **University Knowledge Base (`University Knowledge Base`):** Executes real **SWI-Prolog** queries (`prolog/university_kb.pl` via `pyswip`) covering facts, rules, recursion (`depends_on/2`), eligibility, conjunction/disjunction, and First-Order Logic.
-7. **Academic Expert System (`Expert System`):** Rule-based advisory engine demonstrating **Forward Chaining**, **Backward Chaining**, **Knowledge Acquisition** (add/edit executable rules in SQLite), **Explanation Module**, and configurable university policy thresholds.
-8. **AI Lab Centre (`AI Lab Centre`):** Dedicated 14-topic evaluation hub for testing Python Fundamentals, Python Collections, all 5 Search algorithms, Hill Climbing, Genetic Algorithm, CSP, Prolog, Complex KB, Expert System, and Intelligent Agent & FOL independently.
-9. **Notifications & Monitoring Agent (`Notifications`):** Filterable SQLite alerts, read/unread management, and the `Observe -> Analyze -> Decide -> Act` Intelligent Academic Monitoring Agent.
-10. **Settings (`Settings`):** Persistent student profile editor, configurable thresholds (`min_attendance_percentage`, `low_marks_threshold`, `deadline_warning_days`), optional SMTP environment-variable check, and one-click sample-data reset.
+6. **Intelligent Study Planner (`Study Planner`):** Generates and optimizes weekly study timetables using manual **CSP (Backtracking + Forward Checking)**, **Hill Climbing (Simple, Steepest-Ascent, Stochastic)**, and **Genetic Algorithm**, and saves schedules to SQLite.
+7. **University Knowledge Base (`University Knowledge Base`):** Executes real **SWI-Prolog** queries (`prolog/university_kb.pl` via `pyswip`) covering facts, rules, recursion (`depends_on/2`), eligibility, conjunction/disjunction, and First-Order Logic.
+8. **Academic Expert System (`Expert System`):** Rule-based advisory engine demonstrating **Forward Chaining**, **Backward Chaining**, **Knowledge Acquisition** (add/edit executable rules in SQLite), **Explanation Module**, and configurable university policy thresholds.
+9. **AI Lab Centre (`AI Lab Centre`):** Dedicated 14-topic evaluation hub for testing Python Fundamentals, Python Collections, all 5 Search algorithms, Hill Climbing, Genetic Algorithm, CSP, Prolog, Complex KB, Expert System, and Intelligent Agent & FOL independently.
+10. **Notifications & Monitoring Agent (`Notifications`):** Filterable SQLite alerts, read/unread management, and the `Observe -> Analyze -> Decide -> Act` Intelligent Academic Monitoring Agent.
+11. **Settings (`Settings`):** Persistent student profile editor, configurable thresholds (`min_attendance_percentage`, `low_marks_threshold`, `deadline_warning_days`), optional SMTP environment-variable check, and one-click sample-data reset.
 
 ---
 
@@ -76,11 +80,12 @@ CampusMind/
 │   └── genetic_algorithm.py      # Chromosome encoding, selection, crossover, mutation
 ├── database/                     # SQLite schema & starter university data
 │   ├── db.py                     # Connection & SQL query helpers
-│   ├── init_db.py                # 12-table schema creation
+│   ├── init_db.py                # 14-table schema creation
 │   └── sample_data.py            # Fictional student & course seed data
 ├── pages/                        # Streamlit user interface pages
 │   ├── dashboard.py
 │   ├── courses.py
+│   ├── cui_news_hub.py
 │   ├── document_reader.py
 │   ├── campus_navigator.py
 │   ├── study_planner.py
@@ -95,15 +100,17 @@ CampusMind/
 ├── services/                     # Business logic, OCR, graph, expert & agent services
 │   ├── campus_graph.py
 │   ├── course_service.py
+│   ├── cui_news_service.py
 │   ├── document_service.py
 │   ├── expert_engine.py
 │   ├── monitoring_agent.py
+│   ├── news_monitor.py
 │   ├── notification_service.py
 │   ├── ocr_service.py
 │   ├── timetable_service.py
 │   └── ui_helpers.py
 ├── assets/sample_documents/      # Sample PNG & PDF notices for OCR testing
-└── tests/                        # Automated pytest suite (40+ test cases)
+└── tests/                        # Automated pytest suite (50+ test cases)
     ├── test_stage1_db.py
     ├── test_stage1_app.py
     ├── test_stage2_core.py
@@ -113,7 +120,10 @@ CampusMind/
     ├── test_optimization.py
     ├── test_prolog_and_expert.py
     ├── test_stage7_agent_and_lab.py
-    └── test_stage8_acceptance.py
+    ├── test_stage8_acceptance.py
+    ├── test_cui_news_stage1.py
+    ├── test_cui_news_stage2.py
+    └── test_cui_news_stage3.py
 ```
 
 ---
@@ -221,7 +231,9 @@ SQLite (`campusmind.db`) is auto-created by `database/init_db.py` on first launc
 9. `study_sessions` — Sample and AI-generated weekly study timetable rows.
 10. `notifications` — Categorized alerts with read/unread flags and timestamps.
 11. `knowledge_base_records` — Configurable Expert System IF-THEN rules.
-12. `app_settings` — Policy thresholds (`min_attendance_percentage`, `low_marks_threshold`, `deadline_warning_days`) and agent snapshot state.
+12. `app_settings` — Policy thresholds (`min_attendance_percentage`, `low_marks_threshold`, `deadline_warning_days`), monitoring intervals, and agent snapshot state.
+13. `cui_news_sources` — Official CUI News & Updates sources (`comsats.edu.pk`, `sis.comsats.edu.pk`, `facebook.com/cuiofficial`) and sync status.
+14. `cui_news_items` — Deduplicated official announcements and clearly marked offline demo previews (`is_real_source`).
 
 ---
 
@@ -242,5 +254,7 @@ SQLite (`campusmind.db`) is auto-created by `database/init_db.py` on first launc
 
 - **Campus Navigator Distances:** Official public CUI Islamabad websites do not publish an internal building-to-building walking distance table; therefore, Google Maps displays the real campus interactively, while the separate AI search graph uses verified building names with clearly labeled **approximate schematic connections** (not exact meters).
 - **Offline Maps:** The Google Maps iframe requires internet access; toggling **Offline Mode** keeps all 5 AI search algorithms working locally.
-- **No Live University Portal Scraping:** All student records use realistic fictional sample data stored locally in SQLite (designed so real university APIs could be plugged into `services/` in the future).
+- **No Live University Portal Scraping:** Student marks/attendance/course records use local fictional sample data in SQLite; the CUI News Hub only collects **publicly visible** pages from `comsats.edu.pk` and `sis.comsats.edu.pk` (no authenticated portal scraping).
+- **Facebook Page Integration (`cuiofficial`):** Reading public posts from a third-party Facebook Page via the official Meta Graph API requires Meta App Review, Business Verification, and Page Public Content Access (PPCA). Without an authorized `META_GRAPH_ACCESS_TOKEN`, Facebook remains safely inactive (no scraping or restriction bypass).
+- **Background Monitoring When Closed:** The in-app daemon thread runs while `streamlit run app.py` is open; for monitoring while closed, schedule `.\.venv\Scripts\python.exe -m services.news_monitor --once` in Windows Task Scheduler.
 - **Optional Email Alerts:** SMTP email sending is optional and requires external environment variables (`CAMPUSMIND_SMTP_HOST`, `CAMPUSMIND_SMTP_USER`, `CAMPUSMIND_SMTP_PASSWORD`).

@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from services.cui_news_service import (
+    get_facebook_integration_status,
     get_news_items,
     get_news_sources,
     seed_demo_news_items,
@@ -104,9 +105,22 @@ def render_cui_news_hub_page():
                 ```powershell
                 E:\\CampusMind\\.venv\\Scripts\\python.exe -m services.news_monitor --once
                 ```
-                - **Facebook Source (`https://www.facebook.com/cuiofficial`):** Currently pending Stage 3 Meta Graph API investigation (no unauthorized scraping is used).
+                - **Facebook Source (`https://www.facebook.com/cuiofficial`):** Uses the official Meta Graph API only when `META_GRAPH_ACCESS_TOKEN` is configured; unauthorized scraping is never used.
                 """
             )
+
+        fb_info = get_facebook_integration_status()
+        with st.expander("Facebook Page Integration (`cuiofficial`) — Official Meta Graph API Status"):
+            if fb_info["configured"]:
+                st.success(fb_info["reason"])
+            else:
+                st.info(
+                    f"{fb_info['reason']}\n\n"
+                    "- **Official Page:** [https://www.facebook.com/cuiofficial](https://www.facebook.com/cuiofficial)\n"
+                    "- **How to enable if approved:** Set the `META_GRAPH_ACCESS_TOKEN` Windows environment variable "
+                    "(never hardcode tokens in code).\n"
+                    "- **Student alternative right now:** Take a screenshot of any Facebook announcement and extract its text/deadline using **Smart Document Reader (OCR)**."
+                )
 
     # ------------------------------------------------------------------
     # Section 2: Filterable Announcements Feed
@@ -118,11 +132,12 @@ def render_cui_news_hub_page():
     with f1:
         source_choice = st.selectbox(
             "Source",
-            ["All", "comsats_website", "comsats_sis"],
+            ["All", "comsats_website", "comsats_sis", "comsats_facebook"],
             format_func=lambda k: {
                 "All": "All Sources",
                 "comsats_website": "COMSATS Official Website",
                 "comsats_sis": "COMSATS Islamabad SIS",
+                "comsats_facebook": "COMSATS Official Facebook (Graph API)",
             }.get(k, k),
         )
     with f2:
