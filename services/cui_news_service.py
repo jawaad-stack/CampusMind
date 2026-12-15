@@ -1,4 +1,4 @@
-"""Collectors and SQLite storage service for CUI News & Updates Hub (Stage 1: Website & Public SIS)."""
+"""Collectors, 11-category classifier, baseline sync, and SQLite storage for CUI News & Updates Hub."""
 
 import hashlib
 import os
@@ -7,12 +7,41 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import requests
 
-from database.db import execute_query, fetch_all, get_connection
+from database.db import execute_query, fetch_all, fetch_one, get_connection
 from services.notification_service import create_notification
 
 
 REQUEST_HEADERS = {"User-Agent": "CampusMind-AcademicAssistant/1.0"}
 REQUEST_TIMEOUT_SECONDS = 15
+
+NEWS_CATEGORIES = [
+    "Examinations",
+    "Academic notices",
+    "Events",
+    "Workshops",
+    "Scholarships",
+    "Internships",
+    "Admissions",
+    "Registration",
+    "Holidays",
+    "Administrative notices",
+    "General news",
+]
+
+DEPARTMENT_KEYWORDS = [
+    ("Computer Science", ["computer science", "bcs", "mscs", "cs department", "cs & it"]),
+    ("Software Engineering", ["software engineering", "bse", "se department"]),
+    ("Electrical & Computer Engineering", ["electrical engineering", "computer engineering", "ece"]),
+    ("Management Sciences", ["management sciences", "bba", "mba", "accounting", "finance", "business"]),
+    ("Biosciences", ["biosciences", "biotechnology", "bioinformatics"]),
+    ("Physics", ["physics"]),
+    ("Mathematics", ["mathematics", "math", "statistics"]),
+    ("Chemistry", ["chemistry"]),
+    ("Economics", ["economics"]),
+    ("Humanities", ["humanities", "english", "psychology", "international relations"]),
+    ("Architecture & Design", ["architecture", "design"]),
+    ("ORIC", ["oric", "startup", "incubation", "ssbc", "research, innovation"]),
+]
 
 DEFAULT_SOURCES = [
     {
@@ -21,6 +50,8 @@ DEFAULT_SOURCES = [
         "source_url": "https://comsats.edu.pk/",
         "source_type": "official_html",
         "is_enabled": 1,
+        "requires_api_approval": 0,
+        "permission_note": "Public HTTPS website (no API approval required).",
     },
     {
         "source_key": "comsats_sis",
@@ -28,6 +59,8 @@ DEFAULT_SOURCES = [
         "source_url": "https://sis.comsats.edu.pk/",
         "source_type": "official_html",
         "is_enabled": 1,
+        "requires_api_approval": 0,
+        "permission_note": "Publicly visible SIS notice board (no login or API approval required).",
     },
     {
         "source_key": "comsats_facebook",
@@ -35,12 +68,51 @@ DEFAULT_SOURCES = [
         "source_url": "https://www.facebook.com/cuiofficial",
         "source_type": "meta_graph_api",
         "is_enabled": 1,
+        "requires_api_approval": 1,
+        "permission_note": "Requires Meta App Review, Business Verification, Page Public Content Access (PPCA), and META_GRAPH_ACCESS_TOKEN.",
     },
 ]
 
 
+def _clean_text(text):
+    """Normalize whitespace in extracted HTML text."""
+    return " ".join((text or "").split()).strip()
+
+
+def classify_announcement(title, summary="", raw_category="", url=""):
+    """Classify an announcement into one of the 11 standardized university categories."""
+    combined = f"{title} {summary} {raw_category} {url}".lower()
+
+    rules = [
+        ("Examinations", ["exam", "date sheet", "datesheet", "midterm", "final term", "controller of exam", "result"]),
+        ("Scholarships", ["scholarship", "peef", "beef", "honhaar", "chevening", "financial aid", "diya", "ehsaas", "stipend", "ppl"]),
+        ("Internships", ["internship", "job", "career", "placement", "mitacs", "hiring", "positions available", "recruitment", "fellowship"]),
+        ("Workshops", ["workshop", "training program", "training", "seminar", "webinar", "bootcamp"]),
+        ("Admissions", ["admission", "merit list", "apply online", "prospectus", "intake", "entry test"]),
+        ("Registration", ["registration", "enroll", "enrolment", "course selection", "add/drop", "fee challan", "challan", "fees"]),
+        ("Holidays", ["holiday", "eid", "winter break", "summer break", "vacation", "closed on", "public holiday"]),
+        ("Events", ["conference", "saicon", "olympiad", "competition", "ceremony", "expo", "festival", "convocation", "sports", "event", "seerat"]),
+        ("Academic notices", ["semester", "timetable", "time table", "academic calendar", "curriculum", "thesis", "syllabus", "exchange programme", "research"]),
+        ("Administrative notices", ["disclaimer", "statutes", "notification", "circular", "hostel", "transport", "policy", "election", "attention", "authorities"]),
+    ]
+
+    for category_name, keywords in rules:
+        if any(kw in combined for kw in keywords):
+            return category_name
+    return "General news"
+
+
+def detect_department(title, summary="", raw_category=""):
+    """Infer department tag from announcement text, defaulting to General / University-Wide."""
+    combined = f"{title} {summary} {raw_category}".lower()
+    for dept_name, keywords in DEPARTMENT_KEYWORDS:
+        if any(kw in combined for kw in keywords):
+            return dept_name
+    return "General / University-Wide"
+
+
 def ensure_default_sources(db_path=None):
-    """Ensure the three configured COMSATS source records exist in cui_news_sources."""
+    """Ensure registered CUI sources exist and metadata stays up to date."""
     from database.init_db import create_tables
 
     create_tables(db_path=db_path)
@@ -49,9 +121,15 @@ def ensure_default_sources(db_path=None):
         for src in DEFAULT_SOURCES:
             conn.execute(
                 """
-                INSERT OR IGNORE INTO cui_news_sources
-                (source_key, source_name, source_url, source_type, is_enabled)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO cui_news_sources
+                (source_key, source_name, source_url, source_type, is_enabled, requires_api_approval, permission_note)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source_key) DO UPDATE SET
+                    source_name = excluded.source_name,
+                    source_url = excluded.source_url,
+                    source_type = excluded.source_type,
+                    requires_api_approval = excluded.requires_api_approval,
+                    permission_note = excluded.permission_note
                 """,
                 (
                     src["source_key"],
@@ -59,16 +137,13 @@ def ensure_default_sources(db_path=None):
                     src["source_url"],
                     src["source_type"],
                     src["is_enabled"],
+                    src["requires_api_approval"],
+                    src["permission_note"],
                 ),
             )
         conn.commit()
     finally:
         conn.close()
-
-
-def _clean_text(text):
-    """Normalize whitespace in extracted HTML text."""
-    return " ".join((text or "").split()).strip()
 
 
 def compute_content_hash(source_key, title, url=""):
@@ -96,7 +171,7 @@ def parse_comsats_homepage_html(html_text, base_url="https://comsats.edu.pk/"):
             continue
 
         cat_el = content.select_one("span")
-        category = _clean_text(cat_el.get_text(" ", strip=True)) if cat_el else "University News"
+        raw_cat = _clean_text(cat_el.get_text(" ", strip=True)) if cat_el else ""
 
         link_el = content.select_one("a[href]")
         href = link_el["href"].strip() if link_el and link_el.has_attr("href") else ""
@@ -107,7 +182,8 @@ def parse_comsats_homepage_html(html_text, base_url="https://comsats.edu.pk/"):
                 "source_key": "comsats_website",
                 "source_name": "COMSATS Official Website",
                 "title": title,
-                "category": category or "University News",
+                "category": classify_announcement(title, title, raw_cat, full_url),
+                "department": detect_department(title, title, raw_cat),
                 "published_date": pub_date,
                 "summary": title,
                 "url": full_url,
@@ -123,7 +199,6 @@ def parse_comsats_news_page_html(html_text, base_url="https://comsats.edu.pk/com
     soup = BeautifulSoup(html_text, "html.parser")
     items = []
 
-    # Main news panel
     for card in soup.select(".news-panel a.news-item"):
         title_el = card.select_one("h4")
         title = _clean_text(title_el.get_text(" ", strip=True)) if title_el else ""
@@ -144,7 +219,8 @@ def parse_comsats_news_page_html(html_text, base_url="https://comsats.edu.pk/com
                 "source_key": "comsats_website",
                 "source_name": "COMSATS Official Website",
                 "title": title,
-                "category": "News & Updates",
+                "category": classify_announcement(title, summary, "news", full_url),
+                "department": detect_department(title, summary),
                 "published_date": pub_date,
                 "summary": summary[:350],
                 "url": full_url,
@@ -152,7 +228,6 @@ def parse_comsats_news_page_html(html_text, base_url="https://comsats.edu.pk/com
             }
         )
 
-    # Upcoming events panel
     for ev in soup.select(".events-panel a.event-items"):
         contents = ev.select_one(".event-contents")
         if not contents:
@@ -164,7 +239,7 @@ def parse_comsats_news_page_html(html_text, base_url="https://comsats.edu.pk/com
             continue
 
         cat_el = contents.select_one("span")
-        category = _clean_text(cat_el.get_text(" ", strip=True)) if cat_el else "Event"
+        raw_cat = _clean_text(cat_el.get_text(" ", strip=True)) if cat_el else "Event"
 
         desc_el = contents.select_one("p")
         summary = _clean_text(desc_el.get_text(" ", strip=True)) if desc_el else title
@@ -180,7 +255,8 @@ def parse_comsats_news_page_html(html_text, base_url="https://comsats.edu.pk/com
                 "source_key": "comsats_website",
                 "source_name": "COMSATS Official Website",
                 "title": title,
-                "category": category or "Event",
+                "category": classify_announcement(title, summary, raw_cat, full_url),
+                "department": detect_department(title, summary, raw_cat),
                 "published_date": pub_date,
                 "summary": summary[:350],
                 "url": full_url,
@@ -192,11 +268,10 @@ def parse_comsats_news_page_html(html_text, base_url="https://comsats.edu.pk/com
 
 
 def parse_sis_html(html_text, base_url="https://sis.comsats.edu.pk/"):
-    """Parse publicly visible notices and events from https://sis.comsats.edu.pk/."""
+    """Parse publicly visible notices and events from https://sis.comsats.edu.pk/ without inventing dates."""
     soup = BeautifulSoup(html_text, "html.parser")
     items = []
 
-    # 1. Public Notice Board cards (#noticeBoard article.nb-note)
     for note in soup.select("#noticeBoard article.nb-note"):
         title_el = note.select_one("h4.nb-title")
         title = _clean_text(title_el.get_text(" ", strip=True)) if title_el else ""
@@ -204,7 +279,7 @@ def parse_sis_html(html_text, base_url="https://sis.comsats.edu.pk/"):
             continue
 
         cat_el = note.select_one(".nb-cat")
-        category = _clean_text(cat_el.get_text(" ", strip=True)) if cat_el else "SIS Notice"
+        raw_cat = _clean_text(cat_el.get_text(" ", strip=True)) if cat_el else ""
 
         text_el = note.select_one(".nb-text")
         summary = _clean_text(text_el.get_text(" ", strip=True)) if text_el else title
@@ -213,20 +288,21 @@ def parse_sis_html(html_text, base_url="https://sis.comsats.edu.pk/"):
         href = link_el["href"].strip() if link_el and link_el.has_attr("href") else ""
         full_url = urljoin(base_url, href) if href else f"{base_url}#noticeBoard"
 
+        # Never invent missing publication dates; leave empty when not specified on the notice card.
         items.append(
             {
                 "source_key": "comsats_sis",
                 "source_name": "COMSATS Islamabad SIS (Public)",
                 "title": title,
-                "category": category or "SIS Notice",
-                "published_date": "Pinned Notice",
+                "category": classify_announcement(title, summary, raw_cat, full_url),
+                "department": detect_department(title, summary, raw_cat),
+                "published_date": "",
                 "summary": summary[:350],
                 "url": full_url,
                 "is_real_source": 1,
             }
         )
 
-    # 2. Public Events list (section.events ul.event-list li.event)
     for ev in soup.select("section.events ul.event-list li.event"):
         link_el = ev.select_one("h3 a[href]")
         title_el = ev.select_one("h3")
@@ -249,7 +325,8 @@ def parse_sis_html(html_text, base_url="https://sis.comsats.edu.pk/"):
                 "source_key": "comsats_sis",
                 "source_name": "COMSATS Islamabad SIS (Public)",
                 "title": title,
-                "category": "SIS Event",
+                "category": classify_announcement(title, summary, "Event", full_url),
+                "department": detect_department(title, summary),
                 "published_date": pub_date,
                 "summary": summary[:350],
                 "url": full_url,
@@ -309,101 +386,6 @@ def fetch_sis_announcements():
     return collected
 
 
-def save_news_items(items, notify=False, db_path=None):
-    """
-    Save fetched news/announcement items into SQLite without duplicates.
-
-    When notify=True, creates notifications in the existing notifications table
-    only for genuinely new items (never duplicating notifications).
-    """
-    ensure_default_sources(db_path=db_path)
-    inserted_count = 0
-    skipped_duplicates = 0
-    notifications_created = 0
-    new_items_to_notify = []
-
-    conn = get_connection(db_path)
-    try:
-        for item in items:
-            c_hash = item.get("content_hash") or compute_content_hash(
-                item["source_key"], item["title"], item.get("url", "")
-            )
-            existing = conn.execute(
-                "SELECT id FROM cui_news_items WHERE content_hash = ?",
-                (c_hash,),
-            ).fetchone()
-
-            if existing:
-                skipped_duplicates += 1
-                continue
-
-            cur = conn.execute(
-                """
-                INSERT INTO cui_news_items
-                (source_key, source_name, title, category, published_date, summary, url, content_hash, is_real_source, notified)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-                """,
-                (
-                    item["source_key"],
-                    item["source_name"],
-                    item["title"],
-                    item.get("category", "Notice"),
-                    item.get("published_date", ""),
-                    item.get("summary", ""),
-                    item.get("url", ""),
-                    c_hash,
-                    int(item.get("is_real_source", 1)),
-                ),
-            )
-            inserted_count += 1
-            if notify:
-                new_items_to_notify.append((cur.lastrowid, item))
-
-        conn.commit()
-    finally:
-        conn.close()
-
-    # Create notifications after closing the write transaction above so SQLite never locks.
-    for item_id, item in new_items_to_notify:
-        notif_title = f"[{item['source_name']}] {item['title'][:90]}"
-        notif_msg = item.get("summary") or item["title"]
-        if item.get("url"):
-            notif_msg = f"{notif_msg} (Source: {item['url']})"
-        ok, _, _ = create_notification(
-            "Important university notice",
-            notif_title,
-            notif_msg,
-            source=item["source_name"],
-            db_path=db_path,
-        )
-        if ok:
-            execute_query(
-                "UPDATE cui_news_items SET notified = 1 WHERE id = ?",
-                (item_id,),
-                db_path=db_path,
-            )
-            notifications_created += 1
-
-    return {
-        "inserted_count": inserted_count,
-        "skipped_duplicates": skipped_duplicates,
-        "notifications_created": notifications_created,
-    }
-
-
-def _update_source_status(source_key, status, error_msg="", db_path=None):
-    """Record the latest fetch status and timestamp for a news source."""
-    execute_query(
-        """
-        UPDATE cui_news_sources
-        SET last_checked_at = CURRENT_TIMESTAMP, last_status = ?, last_error = ?
-        WHERE source_key = ?
-        """,
-        (status, error_msg, source_key),
-        db_path=db_path,
-    )
-
-
 def parse_facebook_graph_posts(payload):
     """Parse posts returned by the official Meta Graph API /{page_id}/posts endpoint."""
     posts = payload.get("data", []) if isinstance(payload, dict) else []
@@ -420,7 +402,8 @@ def parse_facebook_graph_posts(payload):
                 "source_key": "comsats_facebook",
                 "source_name": "COMSATS Official Facebook",
                 "title": title,
-                "category": "Facebook Official Update",
+                "category": classify_announcement(title, raw_text, "Facebook", permalink),
+                "department": detect_department(title, raw_text),
                 "published_date": created_time,
                 "summary": raw_text[:350],
                 "url": permalink,
@@ -486,81 +469,221 @@ def fetch_facebook_page_posts():
     return collected
 
 
-def sync_official_sources(notify=False, db_path=None):
-    """Run official collectors (Website, Public SIS, and optional Meta Graph API) safely."""
+def save_news_items(items, notify=False, mark_as_new=True, db_path=None):
+    """
+    Save fetched news/announcement items into SQLite without duplicates.
+
+    When notify=True and mark_as_new=True, creates notifications in the existing
+    notifications table only for genuinely new post-baseline items.
+    """
     ensure_default_sources(db_path=db_path)
+    inserted_count = 0
+    skipped_duplicates = 0
+    notifications_created = 0
+    new_items_to_notify = []
+    newest_title = None
 
-    results = {}
-    collectors = [
-        ("comsats_website", fetch_comsats_website_news),
-        ("comsats_sis", fetch_sis_announcements),
-    ]
+    conn = get_connection(db_path)
+    try:
+        for item in items:
+            c_hash = item.get("content_hash") or compute_content_hash(
+                item["source_key"], item["title"], item.get("url", "")
+            )
+            existing = conn.execute(
+                "SELECT id FROM cui_news_items WHERE content_hash = ?",
+                (c_hash,),
+            ).fetchone()
 
-    for source_key, fetch_fn in collectors:
-        try:
-            items = fetch_fn()
-            save_stats = save_news_items(items, notify=notify, db_path=db_path)
-            _update_source_status(
-                source_key,
-                f"OK ({len(items)} fetched, {save_stats['inserted_count']} new)",
-                "",
+            if existing:
+                skipped_duplicates += 1
+                continue
+
+            cur = conn.execute(
+                """
+                INSERT INTO cui_news_items
+                (source_key, source_name, title, category, department, published_date, summary, url,
+                 content_hash, is_real_source, is_new, is_read, is_bookmarked, notified, discovered_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, CURRENT_TIMESTAMP)
+                """,
+                (
+                    item["source_key"],
+                    item["source_name"],
+                    item["title"],
+                    item.get("category", "General news"),
+                    item.get("department", "General / University-Wide"),
+                    item.get("published_date", ""),
+                    item.get("summary", ""),
+                    item.get("url", ""),
+                    c_hash,
+                    int(item.get("is_real_source", 1)),
+                    1 if mark_as_new else 0,
+                ),
+            )
+            inserted_count += 1
+            if newest_title is None:
+                newest_title = item["title"]
+            if notify and mark_as_new:
+                new_items_to_notify.append((cur.lastrowid, item))
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Create notifications after closing the write transaction above so SQLite never locks.
+    for item_id, item in new_items_to_notify:
+        notif_title = f"[{item['source_name']}] {item['title'][:90]}"
+        notif_msg = item.get("summary") or item["title"]
+        if item.get("url"):
+            notif_msg = f"{notif_msg} (Source: {item['url']})"
+        ok, _, _ = create_notification(
+            "Important university notice",
+            notif_title,
+            notif_msg,
+            source=item["source_name"],
+            db_path=db_path,
+        )
+        if ok:
+            execute_query(
+                "UPDATE cui_news_items SET notified = 1 WHERE id = ?",
+                (item_id,),
                 db_path=db_path,
             )
-            results[source_key] = {
+            notifications_created += 1
+
+    return {
+        "inserted_count": inserted_count,
+        "skipped_duplicates": skipped_duplicates,
+        "notifications_created": notifications_created,
+        "newest_title": newest_title,
+    }
+
+
+def _update_source_success(source_key, status, last_discovered_title=None, mark_baseline=False, db_path=None):
+    """Record a genuine successful check timestamp and optional baseline flag."""
+    conn = get_connection(db_path)
+    try:
+        if last_discovered_title:
+            conn.execute(
+                """
+                UPDATE cui_news_sources
+                SET last_checked_at = CURRENT_TIMESTAMP,
+                    last_successful_at = CURRENT_TIMESTAMP,
+                    last_discovered_title = ?,
+                    last_status = ?,
+                    last_error = '',
+                    baseline_established = CASE WHEN ? THEN 1 ELSE baseline_established END
+                WHERE source_key = ?
+                """,
+                (last_discovered_title, status, 1 if mark_baseline else 0, source_key),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE cui_news_sources
+                SET last_checked_at = CURRENT_TIMESTAMP,
+                    last_successful_at = CURRENT_TIMESTAMP,
+                    last_status = ?,
+                    last_error = '',
+                    baseline_established = CASE WHEN ? THEN 1 ELSE baseline_established END
+                WHERE source_key = ?
+                """,
+                (status, 1 if mark_baseline else 0, source_key),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _update_source_error(source_key, status, error_msg="", db_path=None):
+    """Record a failed or inactive check WITHOUT updating last_successful_at or baseline."""
+    execute_query(
+        """
+        UPDATE cui_news_sources
+        SET last_checked_at = CURRENT_TIMESTAMP, last_status = ?, last_error = ?
+        WHERE source_key = ?
+        """,
+        (status, error_msg, source_key),
+        db_path=db_path,
+    )
+
+
+def _sync_single_source(source_key, fetch_fn, notify=True, db_path=None):
+    """Run one collector with proper baseline synchronization and error isolation."""
+    src_row = fetch_one(
+        "SELECT baseline_established, last_discovered_title FROM cui_news_sources WHERE source_key = ?",
+        (source_key,),
+        db_path=db_path,
+    )
+    is_baseline_run = not (src_row and src_row["baseline_established"] == 1)
+
+    try:
+        items = fetch_fn()
+        if is_baseline_run:
+            save_stats = save_news_items(items, notify=False, mark_as_new=False, db_path=db_path)
+            discovered_title = save_stats["newest_title"] or (items[0]["title"] if items else None)
+            _update_source_success(
+                source_key,
+                f"Baseline Established ({save_stats['inserted_count']} imported, 0 alerts)",
+                last_discovered_title=discovered_title,
+                mark_baseline=True,
+                db_path=db_path,
+            )
+            return {
                 "ok": True,
+                "baseline_run": True,
                 "fetched": len(items),
                 **save_stats,
                 "error": None,
             }
-        except Exception as exc:
-            err_text = f"{type(exc).__name__}: {exc}"
-            _update_source_status(source_key, "Error", err_text, db_path=db_path)
-            results[source_key] = {
-                "ok": False,
-                "fetched": 0,
-                "inserted_count": 0,
-                "skipped_duplicates": 0,
-                "notifications_created": 0,
-                "error": err_text,
-            }
+
+        save_stats = save_news_items(items, notify=notify, mark_as_new=True, db_path=db_path)
+        discovered_title = save_stats["newest_title"]
+        _update_source_success(
+            source_key,
+            f"OK ({len(items)} checked, {save_stats['inserted_count']} new)",
+            last_discovered_title=discovered_title,
+            mark_baseline=False,
+            db_path=db_path,
+        )
+        return {
+            "ok": True,
+            "baseline_run": False,
+            "fetched": len(items),
+            **save_stats,
+            "error": None,
+        }
+    except Exception as exc:
+        err_text = f"{type(exc).__name__}: {exc}"
+        _update_source_error(source_key, "Error", err_text, db_path=db_path)
+        return {
+            "ok": False,
+            "baseline_run": is_baseline_run,
+            "fetched": 0,
+            "inserted_count": 0,
+            "skipped_duplicates": 0,
+            "notifications_created": 0,
+            "error": err_text,
+        }
+
+
+def sync_official_sources(notify=True, db_path=None):
+    """Run official collectors (Website, Public SIS, and optional Meta Graph API) with baseline logic."""
+    ensure_default_sources(db_path=db_path)
+    results = {
+        "comsats_website": _sync_single_source("comsats_website", fetch_comsats_website_news, notify=notify, db_path=db_path),
+        "comsats_sis": _sync_single_source("comsats_sis", fetch_sis_announcements, notify=notify, db_path=db_path),
+    }
 
     fb_status = get_facebook_integration_status()
     if fb_status["configured"]:
-        try:
-            fb_items = fetch_facebook_page_posts()
-            save_stats = save_news_items(fb_items, notify=notify, db_path=db_path)
-            _update_source_status(
-                "comsats_facebook",
-                f"OK via Meta Graph API ({len(fb_items)} fetched, {save_stats['inserted_count']} new)",
-                "",
-                db_path=db_path,
-            )
-            results["comsats_facebook"] = {
-                "ok": True,
-                "fetched": len(fb_items),
-                **save_stats,
-                "error": None,
-            }
-        except Exception as exc:
-            err_text = f"{type(exc).__name__}: {exc}"
-            _update_source_status("comsats_facebook", "Graph API Error", err_text, db_path=db_path)
-            results["comsats_facebook"] = {
-                "ok": False,
-                "fetched": 0,
-                "inserted_count": 0,
-                "skipped_duplicates": 0,
-                "notifications_created": 0,
-                "error": err_text,
-            }
-    else:
-        _update_source_status(
-            "comsats_facebook",
-            "Inactive (No Meta Graph API Token)",
-            "",
-            db_path=db_path,
+        results["comsats_facebook"] = _sync_single_source(
+            "comsats_facebook", fetch_facebook_page_posts, notify=notify, db_path=db_path
         )
+    else:
+        _update_source_error("comsats_facebook", "Inactive (Requires Meta App Review & Token)", "", db_path=db_path)
         results["comsats_facebook"] = {
             "ok": False,
+            "baseline_run": False,
             "fetched": 0,
             "inserted_count": 0,
             "skipped_duplicates": 0,
@@ -571,14 +694,133 @@ def sync_official_sources(notify=False, db_path=None):
     return results
 
 
+def migrate_existing_news_baseline(db_path=None):
+    """
+    One-time safe cleanup for existing databases that imported historical news
+    before baseline synchronization and 11-category classification were introduced.
+    """
+    ensure_default_sources(db_path=db_path)
+    conn = get_connection(db_path)
+    try:
+        already_migrated = conn.execute(
+            "SELECT setting_value FROM app_settings WHERE setting_key = 'news_baseline_migration_v1'"
+        ).fetchone()
+        if already_migrated:
+            return {"migrated": False, "removed_historical_notifications": 0, "reclassified": 0}
+
+        items = conn.execute("SELECT id, source_key, title, summary, category, url, published_date FROM cui_news_items").fetchall()
+        if not items:
+            return {"migrated": False, "removed_historical_notifications": 0, "reclassified": 0}
+        reclassified = 0
+        for row in items:
+            new_cat = classify_announcement(row["title"], row["summary"] or "", row["category"] or "", row["url"] or "")
+            new_dept = detect_department(row["title"], row["summary"] or "", row["category"] or "")
+            clean_pub = "" if (row["published_date"] or "") == "Pinned Notice" else (row["published_date"] or "")
+            conn.execute(
+                """
+                UPDATE cui_news_items
+                SET category = ?, department = ?, published_date = ?, is_new = 0, notified = 0
+                WHERE id = ?
+                """,
+                (new_cat, new_dept, clean_pub, row["id"]),
+            )
+            reclassified += 1
+
+        # Remove historical flood notifications created during pre-baseline imports
+        del_cur = conn.execute(
+            """
+            DELETE FROM notifications
+            WHERE source IN ('COMSATS Official Website', 'COMSATS Islamabad SIS (Public)')
+            """
+        )
+        removed_notifs = del_cur.rowcount
+
+        # Establish baseline for sources that already have stored items
+        for src_key in ("comsats_website", "comsats_sis"):
+            latest = conn.execute(
+                "SELECT title FROM cui_news_items WHERE source_key = ? ORDER BY id ASC LIMIT 1",
+                (src_key,),
+            ).fetchone()
+            if latest:
+                conn.execute(
+                    """
+                    UPDATE cui_news_sources
+                    SET baseline_established = 1,
+                        last_successful_at = COALESCE(last_successful_at, last_checked_at),
+                        last_discovered_title = COALESCE(last_discovered_title, ?),
+                        last_status = 'Baseline Established (Historical Sync)'
+                    WHERE source_key = ?
+                    """,
+                    (latest["title"], src_key),
+                )
+
+        conn.execute(
+            """
+            INSERT INTO app_settings (setting_key, setting_value, description)
+            VALUES ('news_baseline_migration_v1', '1', 'Applied baseline sync cleanup for historical news items')
+            ON CONFLICT(setting_key) DO UPDATE SET setting_value = '1', updated_at = CURRENT_TIMESTAMP
+            """
+        )
+        conn.commit()
+        return {
+            "migrated": True,
+            "removed_historical_notifications": removed_notifs,
+            "reclassified": reclassified,
+        }
+    finally:
+        conn.close()
+
+
+def toggle_news_bookmark(item_id, is_bookmarked=True, db_path=None):
+    """Bookmark or unbookmark a news announcement."""
+    execute_query(
+        "UPDATE cui_news_items SET is_bookmarked = ? WHERE id = ?",
+        (1 if is_bookmarked else 0, item_id),
+        db_path=db_path,
+    )
+
+
+def mark_news_read(item_id, is_read=True, db_path=None):
+    """Mark a news announcement as read or unread."""
+    execute_query(
+        "UPDATE cui_news_items SET is_read = ? WHERE id = ?",
+        (1 if is_read else 0, item_id),
+        db_path=db_path,
+    )
+
+
+def mark_many_news_read(item_ids, db_path=None):
+    """Mark a list of news announcement IDs as read."""
+    if not item_ids:
+        return
+    conn = get_connection(db_path)
+    try:
+        placeholders = ",".join("?" for _ in item_ids)
+        conn.execute(f"UPDATE cui_news_items SET is_read = 1 WHERE id IN ({placeholders})", tuple(item_ids))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def get_news_sources(db_path=None):
     """Return all registered CUI news sources and their latest check status."""
     ensure_default_sources(db_path=db_path)
     return fetch_all("SELECT * FROM cui_news_sources ORDER BY id ASC", db_path=db_path)
 
 
-def get_news_items(source_key="All", category="All", search_text="", real_only=False, db_path=None):
-    """Query saved CUI news and announcements from SQLite with optional filters."""
+def get_news_items(
+    source_key="All",
+    category="All",
+    department="All",
+    date_window="All",
+    search_text="",
+    real_only=False,
+    unread_only=False,
+    bookmarked_only=False,
+    new_only=False,
+    db_path=None,
+):
+    """Query saved CUI news and announcements from SQLite with full portal filters."""
     ensure_default_sources(db_path=db_path)
     conditions = []
     params = []
@@ -589,15 +831,30 @@ def get_news_items(source_key="All", category="All", search_text="", real_only=F
     if category and category != "All":
         conditions.append("category = ?")
         params.append(category)
+    if department and department != "All":
+        conditions.append("department = ?")
+        params.append(department)
     if real_only:
         conditions.append("is_real_source = 1")
+    if unread_only:
+        conditions.append("is_read = 0")
+    if bookmarked_only:
+        conditions.append("is_bookmarked = 1")
+    if new_only:
+        conditions.append("is_new = 1")
+    if date_window == "Today":
+        conditions.append("date(discovered_at) = date('now')")
+    elif date_window == "Last 7 Days":
+        conditions.append("datetime(discovered_at) >= datetime('now', '-7 days')")
+    elif date_window == "Last 30 Days":
+        conditions.append("datetime(discovered_at) >= datetime('now', '-30 days')")
     if search_text and search_text.strip():
         like = f"%{search_text.strip()}%"
-        conditions.append("(title LIKE ? OR summary LIKE ?)")
-        params.extend([like, like])
+        conditions.append("(title LIKE ? OR summary LIKE ? OR published_date LIKE ?)")
+        params.extend([like, like, like])
 
     where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-    query = f"SELECT * FROM cui_news_items {where_clause} ORDER BY id DESC"
+    query = f"SELECT * FROM cui_news_items {where_clause} ORDER BY is_new DESC, is_bookmarked DESC, id DESC"
     return fetch_all(query, tuple(params), db_path=db_path)
 
 
@@ -608,8 +865,9 @@ def seed_demo_news_items(db_path=None):
             "source_key": "comsats_website",
             "source_name": "COMSATS Official Website",
             "title": "[Demo] Fall Semester Academic Calendar Preview",
-            "category": "Demo Sample",
-            "published_date": "Demo Item",
+            "category": "Academic notices",
+            "department": "General / University-Wide",
+            "published_date": "",
             "summary": "Demonstration placeholder item for offline testing when internet access is unavailable.",
             "url": "https://comsats.edu.pk/",
             "is_real_source": 0,
@@ -618,11 +876,12 @@ def seed_demo_news_items(db_path=None):
             "source_key": "comsats_sis",
             "source_name": "COMSATS Islamabad SIS (Public)",
             "title": "[Demo] SIS Public Notice Board Sample",
-            "category": "Demo Sample",
-            "published_date": "Demo Item",
+            "category": "Administrative notices",
+            "department": "General / University-Wide",
+            "published_date": "",
             "summary": "Demonstration placeholder notice showing how public SIS alerts appear offline.",
             "url": "https://sis.comsats.edu.pk/",
             "is_real_source": 0,
         },
     ]
-    return save_news_items(demo_items, notify=False, db_path=db_path)
+    return save_news_items(demo_items, notify=False, mark_as_new=False, db_path=db_path)

@@ -92,11 +92,12 @@ def test_parsers_extract_structured_announcements():
 
     news_items = parse_comsats_news_page_html(SAMPLE_COMSATS_NEWS_HTML)
     assert len(news_items) == 2
-    assert news_items[1]["category"] == "Scholarship"
+    assert news_items[1]["category"] == "Scholarships"
 
     sis_items = parse_sis_html(SAMPLE_SIS_HTML)
     assert len(sis_items) == 2
-    assert sis_items[0]["category"] == "Fees & exams"
+    assert sis_items[0]["category"] == "Examinations"
+    assert sis_items[0]["published_date"] == ""
     assert sis_items[0]["url"] == "https://sis.comsats.edu.pk/PortalSubmissions/FA26_DateSheet.pdf"
     assert sis_items[1]["published_date"] == "27 Sep"
 

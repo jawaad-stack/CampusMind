@@ -145,9 +145,14 @@ CREATE TABLE IF NOT EXISTS cui_news_sources (
     source_url TEXT NOT NULL,
     source_type TEXT NOT NULL DEFAULT 'official_html',
     is_enabled INTEGER NOT NULL DEFAULT 1,
+    baseline_established INTEGER NOT NULL DEFAULT 0,
     last_checked_at TEXT,
+    last_successful_at TEXT,
+    last_discovered_title TEXT,
     last_status TEXT DEFAULT 'Not checked yet',
-    last_error TEXT
+    last_error TEXT,
+    requires_api_approval INTEGER NOT NULL DEFAULT 0,
+    permission_note TEXT DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS cui_news_items (
@@ -156,22 +161,57 @@ CREATE TABLE IF NOT EXISTS cui_news_items (
     source_name TEXT NOT NULL,
     title TEXT NOT NULL,
     category TEXT NOT NULL,
+    department TEXT DEFAULT 'General / University-Wide',
     published_date TEXT,
     summary TEXT,
     url TEXT,
     content_hash TEXT NOT NULL UNIQUE,
     is_real_source INTEGER NOT NULL DEFAULT 1,
+    is_new INTEGER NOT NULL DEFAULT 0,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    is_bookmarked INTEGER NOT NULL DEFAULT 0,
     notified INTEGER NOT NULL DEFAULT 0,
+    discovered_at TEXT DEFAULT CURRENT_TIMESTAMP,
     fetched_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 """
 
 
+def _ensure_news_column_migrations(conn):
+    """Safely add new News Hub columns to existing SQLite databases without losing data."""
+    source_cols = {row[1] for row in conn.execute("PRAGMA table_info(cui_news_sources)").fetchall()}
+    source_additions = {
+        "baseline_established": "INTEGER NOT NULL DEFAULT 0",
+        "last_successful_at": "TEXT",
+        "last_discovered_title": "TEXT",
+        "requires_api_approval": "INTEGER NOT NULL DEFAULT 0",
+        "permission_note": "TEXT DEFAULT ''",
+    }
+    for col_name, col_def in source_additions.items():
+        if col_name not in source_cols:
+            conn.execute(f"ALTER TABLE cui_news_sources ADD COLUMN {col_name} {col_def}")
+
+    item_cols = {row[1] for row in conn.execute("PRAGMA table_info(cui_news_items)").fetchall()}
+    item_additions = {
+        "department": "TEXT DEFAULT 'General / University-Wide'",
+        "is_new": "INTEGER NOT NULL DEFAULT 0",
+        "is_read": "INTEGER NOT NULL DEFAULT 0",
+        "is_bookmarked": "INTEGER NOT NULL DEFAULT 0",
+        "discovered_at": "TEXT",
+    }
+    for col_name, col_def in item_additions.items():
+        if col_name not in item_cols:
+            conn.execute(f"ALTER TABLE cui_news_items ADD COLUMN {col_name} {col_def}")
+
+    conn.execute("UPDATE cui_news_items SET discovered_at = fetched_at WHERE discovered_at IS NULL")
+
+
 def create_tables(db_path=None):
-    """Create all CampusMind tables if they do not already exist."""
+    """Create all CampusMind tables if they do not already exist and apply safe column migrations."""
     conn = get_connection(db_path)
     try:
         conn.executescript(SCHEMA_SQL)
+        _ensure_news_column_migrations(conn)
         conn.commit()
     finally:
         conn.close()
