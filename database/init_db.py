@@ -137,6 +137,33 @@ CREATE TABLE IF NOT EXISTS app_settings (
     description TEXT,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS cui_news_sources (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_key TEXT NOT NULL UNIQUE,
+    source_name TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    source_type TEXT NOT NULL DEFAULT 'official_html',
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    last_checked_at TEXT,
+    last_status TEXT DEFAULT 'Not checked yet',
+    last_error TEXT
+);
+
+CREATE TABLE IF NOT EXISTS cui_news_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_key TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL,
+    published_date TEXT,
+    summary TEXT,
+    url TEXT,
+    content_hash TEXT NOT NULL UNIQUE,
+    is_real_source INTEGER NOT NULL DEFAULT 1,
+    notified INTEGER NOT NULL DEFAULT 0,
+    fetched_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 
