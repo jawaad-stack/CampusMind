@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from services.monitoring_agent import AGENT_DESIGN, run_monitoring_cycle
 from services.notification_service import (
     NOTIFICATION_CATEGORIES,
     create_notification,
@@ -16,11 +17,34 @@ from services.ui_helpers import render_page_header
 
 
 def render_notifications_page():
-    """Render notification filters, list, read/delete actions, and sample alert creator."""
+    """Render monitoring agent trigger, notification filters, list, read/delete actions, and creator."""
     render_page_header(
         "Notifications & Reminders",
-        "View, filter, mark as read, and manage academic alerts stored in SQLite.",
+        "View, filter, mark as read, and generate academic alerts with the Intelligent Monitoring Agent.",
     )
+
+    # Intelligent Academic Monitoring Agent Panel
+    with st.expander("Intelligent Academic Monitoring Agent (Observe -> Analyze -> Decide -> Act)", expanded=False):
+        st.caption(
+            f"**Goal:** {AGENT_DESIGN['Goal']}  \n"
+            "*Note: Monitors your local CampusMind SQLite database (no external portal scraping).*"
+        )
+        if st.button("Run Monitoring Agent Now", type="primary", key="notif_run_agent"):
+            report = run_monitoring_cycle()
+            st.session_state["last_agent_report"] = report
+            if report["actions_taken"]:
+                st.success(f"Agent detected {len(report['actions_taken'])} new event(s) and created alert(s)!")
+                st.rerun()
+            else:
+                st.info(report["decided"])
+
+        if st.session_state.get("last_agent_report"):
+            rep = st.session_state["last_agent_report"]
+            st.caption(
+                f"Last cycle — Observed: {rep['observed']['total_assignments']} assignments, "
+                f"{rep['observed']['low_attendance_courses']} low-attendance course(s) | "
+                f"Decision: {rep['decided']}"
+            )
 
     unread = get_unread_count()
 

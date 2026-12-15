@@ -5,6 +5,7 @@ import streamlit as st
 
 from database.db import fetch_all
 from database.init_db import initialize_database
+from pages.ai_lab_centre import render_ai_lab_centre_page
 from pages.campus_navigator import render_campus_navigator_page
 from pages.courses import render_courses_page
 from pages.dashboard import render_dashboard_page
@@ -86,7 +87,7 @@ def main():
         if student:
             st.caption(f"**{student['name']}**")
             st.caption(f"{student['registration_number']} • Sem {student['semester']}")
-        st.caption("Build Status: Stage 6 (Prolog KB & Expert System)")
+        st.caption("Build Status: Stage 7 (Monitoring Agent & AI Lab Centre)")
 
     if selected_page == "Dashboard":
         render_dashboard_page()
@@ -102,16 +103,12 @@ def main():
         render_knowledge_base_page()
     elif selected_page == "Expert System":
         render_expert_system_page()
+    elif selected_page == "AI Lab Centre":
+        render_ai_lab_centre_page()
     elif selected_page == "Notifications":
         render_notifications_page()
     elif selected_page == "Settings":
         render_settings_page()
-    elif selected_page == "AI Lab Centre":
-        render_upcoming_stage_preview(
-            "AI Lab Centre",
-            "Stages 4–7",
-            "Dedicated viva & lab demonstration tabs for Python basics, Search, Optimization, Prolog, Expert System, and Agent.",
-        )
 
 
 if __name__ == "__main__":
