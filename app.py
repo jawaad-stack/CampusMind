@@ -9,6 +9,8 @@ from pages.campus_navigator import render_campus_navigator_page
 from pages.courses import render_courses_page
 from pages.dashboard import render_dashboard_page
 from pages.document_reader import render_document_reader_page
+from pages.expert_system import render_expert_system_page
+from pages.knowledge_base import render_knowledge_base_page
 from pages.notifications import render_notifications_page
 from pages.settings import render_settings_page
 from pages.study_planner import render_study_planner_page
@@ -84,7 +86,7 @@ def main():
         if student:
             st.caption(f"**{student['name']}**")
             st.caption(f"{student['registration_number']} • Sem {student['semester']}")
-        st.caption("Build Status: Stage 5 (Intelligent Study Planner)")
+        st.caption("Build Status: Stage 6 (Prolog KB & Expert System)")
 
     if selected_page == "Dashboard":
         render_dashboard_page()
@@ -96,23 +98,14 @@ def main():
         render_campus_navigator_page()
     elif selected_page == "Study Planner":
         render_study_planner_page()
+    elif selected_page == "University Knowledge Base":
+        render_knowledge_base_page()
+    elif selected_page == "Expert System":
+        render_expert_system_page()
     elif selected_page == "Notifications":
         render_notifications_page()
     elif selected_page == "Settings":
         render_settings_page()
-    elif selected_page == "University Knowledge Base":
-        render_upcoming_stage_preview(
-            "University Knowledge Base",
-            "Stage 6",
-            "Real SWI-Prolog queries over university facts, prerequisites, eligibility, and First-Order Logic.",
-        )
-    elif selected_page == "Expert System":
-        render_upcoming_stage_preview(
-            "Academic Expert System",
-            "Stage 6",
-            "Rule-based academic guidance with Forward Chaining, Backward Chaining, and explanations.",
-            "SELECT rule_name, rule_type, condition_text, conclusion_text, threshold_value FROM knowledge_base_records",
-        )
     elif selected_page == "AI Lab Centre":
         render_upcoming_stage_preview(
             "AI Lab Centre",

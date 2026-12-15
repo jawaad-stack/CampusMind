@@ -7,7 +7,7 @@ CampusMind is a local, beginner-friendly Python and Streamlit university assista
 
 ---
 
-## Implemented Features (Stages 1 – 5)
+## Implemented Features (Stages 1 – 6)
 
 ### Stage 1: Project Foundation & Database
 - Modular Streamlit application with a dark-navy / light-grey academic theme.
@@ -41,10 +41,13 @@ CampusMind is a local, beginner-friendly Python and Streamlit university assista
 - **Genetic Algorithm (`algorithms/genetic_algorithm.py`):** Manual chromosome encoding, initial population, tournament selection, single-point crossover, mutation, and elitism across generations.
 - Side-by-side comparison of CSP, Hill Climbing, and GA, plus saving the selected weekly timetable directly into SQLite (`study_sessions`).
 
+### Stage 6: University Knowledge Base (SWI-Prolog) & Academic Expert System
+- **SWI-Prolog Knowledge Base (`prolog/university_kb.pl`, `prolog/prolog_interface.py`):** Real SWI-Prolog execution via `pyswip` demonstrating facts, rules, variables, unification, backtracking, recursion (`depends_on/2`), conjunction (AND), disjunction (OR), and First-Order Logic inference.
+- **Academic Expert System (`services/expert_engine.py`, `pages/expert_system.py`):** Rule-based advisory engine with **Forward Chaining**, **Backward Chaining**, **Knowledge Acquisition** (add/edit executable rules in SQLite), **Explanation Module**, and configurable university thresholds.
+
 ---
 
-## Upcoming Modules (Planned Stages 6 – 8)
-- **Stage 6:** University Knowledge Base (SWI-Prolog) & Academic Expert System (Forward/Backward Chaining)
+## Upcoming Modules (Planned Stages 7 – 8)
 - **Stage 7:** Academic Monitoring Agent & AI Lab Centre
 - **Stage 8:** Final QA, documentation polish, and viva guide
 
@@ -108,12 +111,18 @@ CampusMind/
 │   ├── document_reader.py
 │   ├── campus_navigator.py
 │   ├── study_planner.py
+│   ├── knowledge_base.py
+│   ├── expert_system.py
 │   ├── notifications.py
 │   └── settings.py
+├── prolog/                       # SWI-Prolog knowledge base & Python bridge
+│   ├── university_kb.pl
+│   └── prolog_interface.py
 ├── services/                     # Business logic, OCR, graph & DB services
 │   ├── campus_graph.py
 │   ├── course_service.py
 │   ├── document_service.py
+│   ├── expert_engine.py
 │   ├── notification_service.py
 │   ├── ocr_service.py
 │   ├── timetable_service.py
@@ -126,5 +135,6 @@ CampusMind/
     ├── test_ocr.py
     ├── test_search.py
     ├── test_csp.py
-    └── test_optimization.py
+    ├── test_optimization.py
+    └── test_prolog_and_expert.py
 ```
