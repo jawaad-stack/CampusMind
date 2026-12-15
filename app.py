@@ -11,6 +11,7 @@ from pages.dashboard import render_dashboard_page
 from pages.document_reader import render_document_reader_page
 from pages.notifications import render_notifications_page
 from pages.settings import render_settings_page
+from pages.study_planner import render_study_planner_page
 from services.course_service import get_primary_student
 from services.notification_service import get_unread_count
 from services.ui_helpers import apply_custom_theme, render_page_header
@@ -83,7 +84,7 @@ def main():
         if student:
             st.caption(f"**{student['name']}**")
             st.caption(f"{student['registration_number']} • Sem {student['semester']}")
-        st.caption("Build Status: Stage 4 (Campus Navigator & Search AI)")
+        st.caption("Build Status: Stage 5 (Intelligent Study Planner)")
 
     if selected_page == "Dashboard":
         render_dashboard_page()
@@ -93,17 +94,12 @@ def main():
         render_document_reader_page()
     elif selected_page == "Campus Navigator":
         render_campus_navigator_page()
+    elif selected_page == "Study Planner":
+        render_study_planner_page()
     elif selected_page == "Notifications":
         render_notifications_page()
     elif selected_page == "Settings":
         render_settings_page()
-    elif selected_page == "Study Planner":
-        render_upcoming_stage_preview(
-            "Study Planner",
-            "Stage 5",
-            "Weekly study timetable generation and optimization using CSP, Hill Climbing, and Genetic Algorithm.",
-            "SELECT subject_name, day_of_week, time_slot, duration_hours, priority FROM study_sessions",
-        )
     elif selected_page == "University Knowledge Base":
         render_upcoming_stage_preview(
             "University Knowledge Base",

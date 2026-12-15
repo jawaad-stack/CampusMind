@@ -7,7 +7,7 @@ CampusMind is a local, beginner-friendly Python and Streamlit university assista
 
 ---
 
-## Implemented Features (Stages 1 – 4)
+## Implemented Features (Stages 1 – 5)
 
 ### Stage 1: Project Foundation & Database
 - Modular Streamlit application with a dark-navy / light-grey academic theme.
@@ -34,10 +34,16 @@ CampusMind is a local, beginner-friendly Python and Streamlit university assista
   - **A* Search (`A*`)** — $f(n) = g(n) + h(n)$ with Euclidean/Manhattan heuristics and `g/h/f` trace
 - Side-by-side Plotly route highlighting and 5-algorithm comparison table & charts.
 
+### Stage 5: Intelligent Study Planner
+- Configurable subject requirements (hours/sessions, priorities, difficulty, exam deadline cutoffs) and unavailable time slots.
+- **Constraint Satisfaction Problem (`algorithms/csp.py`):** Manual backtracking solver with MRV ordering, Unary/Binary/Global constraints, and Forward Checking propagation.
+- **Hill Climbing (`algorithms/hill_climbing.py`):** Manual Simple, Steepest-Ascent, and Stochastic Hill Climbing with score progression chart and local-optimum reporting.
+- **Genetic Algorithm (`algorithms/genetic_algorithm.py`):** Manual chromosome encoding, initial population, tournament selection, single-point crossover, mutation, and elitism across generations.
+- Side-by-side comparison of CSP, Hill Climbing, and GA, plus saving the selected weekly timetable directly into SQLite (`study_sessions`).
+
 ---
 
-## Upcoming Modules (Planned Stages 5 – 8)
-- **Stage 5:** Study Planner (Constraint Satisfaction Problem, Hill Climbing, Genetic Algorithm)
+## Upcoming Modules (Planned Stages 6 – 8)
 - **Stage 6:** University Knowledge Base (SWI-Prolog) & Academic Expert System (Forward/Backward Chaining)
 - **Stage 7:** Academic Monitoring Agent & AI Lab Centre
 - **Stage 8:** Final QA, documentation polish, and viva guide
@@ -88,7 +94,10 @@ CampusMind/
 │   ├── dfs.py
 │   ├── ids.py
 │   ├── ucs.py
-│   └── astar.py
+│   ├── astar.py
+│   ├── csp.py
+│   ├── hill_climbing.py
+│   └── genetic_algorithm.py
 ├── database/                     # SQLite setup and sample university data
 │   ├── db.py
 │   ├── init_db.py
@@ -98,6 +107,7 @@ CampusMind/
 │   ├── courses.py
 │   ├── document_reader.py
 │   ├── campus_navigator.py
+│   ├── study_planner.py
 │   ├── notifications.py
 │   └── settings.py
 ├── services/                     # Business logic, OCR, graph & DB services
@@ -106,6 +116,7 @@ CampusMind/
 │   ├── document_service.py
 │   ├── notification_service.py
 │   ├── ocr_service.py
+│   ├── timetable_service.py
 │   └── ui_helpers.py
 ├── assets/sample_documents/      # Sample PNG & PDF notices for OCR demo
 └── tests/                        # Automated pytest suite
@@ -113,5 +124,7 @@ CampusMind/
     ├── test_stage1_app.py
     ├── test_stage2_core.py
     ├── test_ocr.py
-    └── test_search.py
+    ├── test_search.py
+    ├── test_csp.py
+    └── test_optimization.py
 ```
