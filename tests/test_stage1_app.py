@@ -25,14 +25,14 @@ def test_app_boots_and_renders_dashboard():
 
 
 def test_all_sidebar_navigation_routes_render_without_errors():
-    """Switch through all 10 navigation options and verify no exceptions occur."""
-    at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=10)
+    """Switch through all 11 navigation options and verify no exceptions occur."""
+    at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=15)
     at.run()
     assert not at.exception
 
     radio = at.sidebar.radio[0]
     options = list(radio.options)
-    assert len(options) == 10
+    assert len(options) == 11
 
     for option in options:
         radio.set_value(option).run()

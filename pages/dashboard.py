@@ -14,6 +14,7 @@ from services.course_service import (
     get_setting_value,
     get_study_schedule,
 )
+from services.cui_news_service import get_news_items
 from services.notification_service import get_notifications, get_unread_count
 from services.ui_helpers import render_page_header
 
@@ -151,3 +152,16 @@ def render_dashboard_page():
             )
     else:
         st.info("No notifications yet.")
+
+    # Row 5: Latest Official CUI News Preview
+    st.subheader("Latest CUI News & Updates (Official Sources)")
+    official_news = get_news_items(real_only=True)[:3]
+    if official_news:
+        for n_item in official_news:
+            link_part = f" ([Read]({n_item['url']}))" if n_item.get("url") else ""
+            st.markdown(
+                f"- **🟢 [{n_item['source_name']}] {n_item['title']}** "
+                f"• `{n_item['category']}` ({n_item['published_date'] or 'Latest'}){link_part}"
+            )
+    else:
+        st.caption("No official announcements cached yet. Open **CUI News & Updates** or wait for the background monitor.")

@@ -1,11 +1,14 @@
 """Main Streamlit entry point for CampusMind - AI-Powered University Assistant."""
 
+import os
+
 import streamlit as st
 
 from database.init_db import initialize_database
 from pages.ai_lab_centre import render_ai_lab_centre_page
 from pages.campus_navigator import render_campus_navigator_page
 from pages.courses import render_courses_page
+from pages.cui_news_hub import render_cui_news_hub_page
 from pages.dashboard import render_dashboard_page
 from pages.document_reader import render_document_reader_page
 from pages.expert_system import render_expert_system_page
@@ -14,6 +17,7 @@ from pages.notifications import render_notifications_page
 from pages.settings import render_settings_page
 from pages.study_planner import render_study_planner_page
 from services.course_service import get_primary_student
+from services.news_monitor import start_background_news_monitor
 from services.notification_service import get_unread_count
 from services.ui_helpers import apply_custom_theme
 
@@ -29,9 +33,21 @@ st.set_page_config(
 initialize_database()
 apply_custom_theme()
 
+
+@st.cache_resource
+def _init_background_monitor():
+    """Start the independent CUI News & Updates background thread once per server process."""
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        return start_background_news_monitor()
+    return None
+
+
+_init_background_monitor()
+
 NAVIGATION_ITEMS = [
     ("Dashboard", "📊"),
     ("My Courses", "📚"),
+    ("CUI News & Updates", "📰"),
     ("Smart Document Reader", "📄"),
     ("Campus Navigator", "🗺️"),
     ("Study Planner", "📅"),
@@ -45,6 +61,7 @@ NAVIGATION_ITEMS = [
 PAGE_HANDLERS = {
     "Dashboard": render_dashboard_page,
     "My Courses": render_courses_page,
+    "CUI News & Updates": render_cui_news_hub_page,
     "Smart Document Reader": render_document_reader_page,
     "Campus Navigator": render_campus_navigator_page,
     "Study Planner": render_study_planner_page,

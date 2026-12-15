@@ -472,3 +472,30 @@ def get_news_items(source_key="All", category="All", search_text="", real_only=F
     where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     query = f"SELECT * FROM cui_news_items {where_clause} ORDER BY id DESC"
     return fetch_all(query, tuple(params), db_path=db_path)
+
+
+def seed_demo_news_items(db_path=None):
+    """Insert clearly labeled demonstration-only CUI items (is_real_source=0) for offline preview."""
+    demo_items = [
+        {
+            "source_key": "comsats_website",
+            "source_name": "COMSATS Official Website",
+            "title": "[Demo] Fall Semester Academic Calendar Preview",
+            "category": "Demo Sample",
+            "published_date": "Demo Item",
+            "summary": "Demonstration placeholder item for offline testing when internet access is unavailable.",
+            "url": "https://comsats.edu.pk/",
+            "is_real_source": 0,
+        },
+        {
+            "source_key": "comsats_sis",
+            "source_name": "COMSATS Islamabad SIS (Public)",
+            "title": "[Demo] SIS Public Notice Board Sample",
+            "category": "Demo Sample",
+            "published_date": "Demo Item",
+            "summary": "Demonstration placeholder notice showing how public SIS alerts appear offline.",
+            "url": "https://sis.comsats.edu.pk/",
+            "is_real_source": 0,
+        },
+    ]
+    return save_news_items(demo_items, notify=False, db_path=db_path)
