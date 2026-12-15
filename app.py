@@ -17,6 +17,7 @@ from pages.notifications import render_notifications_page
 from pages.settings import render_settings_page
 from pages.study_planner import render_study_planner_page
 from services.course_service import get_primary_student
+from services.cui_news_service import migrate_existing_news_baseline
 from services.news_monitor import start_background_news_monitor
 from services.notification_service import get_unread_count
 from services.ui_helpers import apply_custom_theme
@@ -31,6 +32,7 @@ st.set_page_config(
 
 # Auto-create SQLite tables and sample data on a clean install.
 initialize_database()
+migrate_existing_news_baseline()
 apply_custom_theme()
 
 

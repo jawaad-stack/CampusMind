@@ -9,6 +9,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from streamlit.testing.v1 import AppTest
+
 from database.init_db import initialize_database
 import services.cui_news_service as news_svc
 from services.notification_service import get_notifications
@@ -181,3 +183,28 @@ def test_bookmarks_read_state_and_filters(tmp_path):
 
     news_svc.mark_many_news_read([item["id"] for item in all_items], db_path=test_db)
     assert len(news_svc.get_news_items(unread_only=True, db_path=test_db)) == 0
+
+
+def test_refined_news_hub_ui_renders_kpis_filters_and_cards():
+    """Verify refined CUI News & Updates Hub renders KPIs, 11-category filter, and cards cleanly."""
+    at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=20)
+    at.run()
+    assert not at.exception
+
+    radio = at.sidebar.radio[0]
+    news_opt = [o for o in radio.options if "CUI News & Updates" in o][0]
+    radio.set_value(news_opt).run()
+    assert not at.exception
+
+    metric_labels = [m.label for m in at.metric]
+    assert "Total Announcements" in metric_labels
+    assert "New Announcements" in metric_labels
+    assert "Unread Announcements" in metric_labels
+    assert "Bookmarked" in metric_labels
+
+    # Test category filter selection in UI
+    cat_box = [sb for sb in at.selectbox if sb.label == "Category"][0]
+    assert "Examinations" in cat_box.options
+    assert "Scholarships" in cat_box.options
+    cat_box.set_value("Examinations").run()
+    assert not at.exception

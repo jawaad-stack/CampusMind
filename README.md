@@ -30,7 +30,10 @@ The entire application runs locally on Windows 11 with **no paid API keys** and 
 2. **Course Management (`My Courses`):** Full SQLite CRUD (Add, View Details, Edit, Delete courses), assignment completion toggles, marks entry, and attendance tracking across 5 starter courses.
 3. **CUI News & Updates Hub (`CUI News & Updates`):**
    - Collects real public announcements from `https://comsats.edu.pk/` and `https://sis.comsats.edu.pk/` with strict SSL verification (`verify=True`) and SHA-256 deduplication.
-   - Runs an independent background monitoring thread while CampusMind is open (`services/news_monitor.py`) plus a standalone CLI mode (`python -m services.news_monitor --once`) for Windows Task Scheduler when closed.
+   - Performs **baseline synchronization** on initial import so historical announcements (e.g., older events) are stored in the news database **without** flooding the notification system, alerting only on genuinely newly discovered post-baseline items.
+   - Classifies items into 11 standardized university categories (`Examinations`, `Academic notices`, `Events`, `Workshops`, `Scholarships`, `Internships`, `Admissions`, `Registration`, `Holidays`, `Administrative notices`, `General news`) with department tags, keeping publication dates and discovery timestamps separate without inventing missing dates.
+   - Provides search, category/source/date/department/origin filters, bookmarks, mark-as-read controls, and accurate per-source monitoring status.
+   - Runs an independent background monitoring thread while CampusMind is open (`services/news_monitor.py`) plus a standalone CLI mode (`python -m services.news_monitor --once`) for Windows Task Scheduler when closed; previously collected items, bookmarks, and read states persist in SQLite.
    - Supports optional official Meta Graph API (`META_GRAPH_ACCESS_TOKEN`) for `https://www.facebook.com/cuiofficial` without unauthorized scraping, and clearly distinguishes real collected items (`Official Source`) from demonstration items (`Demonstration Sample`).
 4. **Smart Document Reader (`Smart Document Reader`):** Real OCR on JPG/JPEG/PNG images and scanned PDFs via Tesseract OCR, direct text extraction on text PDFs via PyMuPDF, regex academic parsing, editable pre-save review (deadlines unconfirmed by default), and SQLite document storage.
 5. **Campus Navigator (`Campus Navigator`):**
@@ -123,7 +126,8 @@ CampusMind/
     ├── test_stage8_acceptance.py
     ├── test_cui_news_stage1.py
     ├── test_cui_news_stage2.py
-    └── test_cui_news_stage3.py
+    ├── test_cui_news_stage3.py
+    └── test_cui_news_refinement.py
 ```
 
 ---
