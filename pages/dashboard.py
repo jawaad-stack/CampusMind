@@ -165,3 +165,7 @@ def render_dashboard_page():
             )
     else:
         st.caption("No official announcements cached yet. Open **CUI News & Updates** or wait for the background monitor.")
+
+
+if __name__ == "__main__":
+    st.switch_page("app.py")

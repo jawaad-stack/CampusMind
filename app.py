@@ -92,7 +92,7 @@ def main():
             else:
                 labels.append(f"{icon}  {name}")
 
-        selected_label = st.radio("Navigation", labels, label_visibility="collapsed")
+        selected_label = st.radio("Navigation", labels, label_visibility="collapsed", key="campusmind_nav")
         selected_page = selected_label.split("  ", 1)[1].split(" (")[0]
 
         st.markdown("---")
