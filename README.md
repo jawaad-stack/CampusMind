@@ -2,7 +2,7 @@
 
 **Course:** Artificial Intelligence (CSC462)  
 **Campus Context:** COMSATS University Islamabad (CUI), Islamabad Campus (Park Road, Tarlai Kalan)  
-**Repository:** [https://github.com/jawaadullah/CampusMind](https://github.com/jawaadullah/CampusMind)  
+**Repository:** [https://github.com/jawaad-stack/CampusMind](https://github.com/jawaad-stack/CampusMind)  
 **Viva Preparation:** See [VIVA_GUIDE.md](VIVA_GUIDE.md) for the AI-concept-to-module mapping, sample Q&A, and live demo script.
 
 ---
@@ -136,7 +136,7 @@ CampusMind/
 
 ```powershell
 # 1. Clone the repository
-git clone https://github.com/jawaadullah/CampusMind.git
+git clone https://github.com/jawaad-stack/CampusMind.git
 cd CampusMind
 
 # 2. Create a Python virtual environment

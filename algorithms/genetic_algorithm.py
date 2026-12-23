@@ -31,6 +31,32 @@ def _tournament_select(scored_population, rng, tournament_size=3):
     return winner["chromosome"], winner["score"]
 
 
+def _roulette_wheel_select(scored_population, rng):
+    """
+    Select one parent chromosome using Roulette Wheel Selection (Lab 10).
+
+    Shifts scores upward if any score <= 0 so every candidate receives a
+    valid non-negative fitness proportion p_i = f_i / sum(f).
+    """
+    scores = [item["score"] for item in scored_population]
+    min_score = min(scores)
+    offset = (1.0 - min_score) if min_score <= 0 else 0.0
+    weights = [s + offset for s in scores]
+    total_weight = sum(weights)
+    if total_weight <= 0:
+        pick = rng.choice(scored_population)
+        return pick["chromosome"], pick["score"]
+
+    target = rng.uniform(0.0, total_weight)
+    cumulative = 0.0
+    for item, w in zip(scored_population, weights):
+        cumulative += w
+        if cumulative >= target:
+            return item["chromosome"], item["score"]
+    last = scored_population[-1]
+    return last["chromosome"], last["score"]
+
+
 def _single_point_crossover(parent1, parent2, rng):
     """Perform single-point crossover between two parent chromosomes."""
     n = len(parent1)
@@ -68,6 +94,7 @@ def run_genetic_algorithm(
     crossover_rate=0.85,
     mutation_rate=0.15,
     elitism_count=2,
+    selection_method="tournament",
     seed=42,
 ):
     """
@@ -77,7 +104,7 @@ def run_genetic_algorithm(
     1. Chromosome encoding (one (day, time_slot) gene per required study session)
     2. Initial population generation
     3. Fitness evaluation
-    4. Tournament selection
+    4. Selection (Tournament OR Roulette Wheel per Lab 10)
     5. Single-point crossover
     6. Mutation
     7. Elitist survivor selection across generations
@@ -153,8 +180,12 @@ def run_genetic_algorithm(
         parent_pairs_preview = []
 
         while len(next_population) < len(population):
-            p1, s1 = _tournament_select(scored, rng)
-            p2, s2 = _tournament_select(scored, rng)
+            if selection_method == "roulette":
+                p1, s1 = _roulette_wheel_select(scored, rng)
+                p2, s2 = _roulette_wheel_select(scored, rng)
+            else:
+                p1, s1 = _tournament_select(scored, rng)
+                p2, s2 = _tournament_select(scored, rng)
             parent_pairs_preview.append(f"({s1}, {s2})")
 
             if rng.random() < crossover_rate:
@@ -204,6 +235,7 @@ def run_genetic_algorithm(
 
     return {
         "algorithm": "Genetic Algorithm (GA)",
+        "selection_method": selection_method,
         "final_assignment": best_final["assignment"],
         "final_score": best_final["score"],
         "final_breakdown": best_final["breakdown"],
@@ -213,4 +245,76 @@ def run_genetic_algorithm(
         "sample_crossover_demo": sample_crossover_demo,
         "variables": variables,
         "execution_time_ms": elapsed_ms,
+    }
+
+
+def solve_n_queens_ga(n=8, population_size=60, generations=200, mutation_rate=0.2, seed=42):
+    """
+    Solve the N-Queens problem using a Genetic Algorithm with Roulette Wheel Selection
+    (Lab 10 Graded Task: 8-Queens Problem).
+
+    Chromosome: list of length n where chromosome[col] = row (0..n-1).
+    Fitness: max_non_attacking_pairs - attacking_pairs.
+    """
+    rng = random.Random(seed)
+    max_pairs = n * (n - 1) // 2
+
+    def fitness(chrom):
+        conflicts = 0
+        for i in range(n):
+            for j in range(i + 1, n):
+                if chrom[i] == chrom[j] or abs(chrom[i] - chrom[j]) == abs(i - j):
+                    conflicts += 1
+        return max_pairs - conflicts, conflicts
+
+    population = [[rng.randint(0, n - 1) for _ in range(n)] for _ in range(population_size)]
+    history = []
+
+    best_chrom = None
+    best_fit = -1
+    best_conflicts = max_pairs
+    solved_gen = None
+
+    for gen in range(1, generations + 1):
+        scored = []
+        for chrom in population:
+            fit, conf = fitness(chrom)
+            scored.append({"chromosome": chrom, "score": fit, "conflicts": conf})
+        scored.sort(key=lambda x: x["score"], reverse=True)
+
+        if scored[0]["score"] > best_fit:
+            best_fit = scored[0]["score"]
+            best_conflicts = scored[0]["conflicts"]
+            best_chrom = list(scored[0]["chromosome"])
+
+        history.append({"Generation": gen, "Best Fitness": scored[0]["score"], "Min Conflicts": scored[0]["conflicts"]})
+        if best_conflicts == 0:
+            solved_gen = gen
+            break
+
+        next_pop = [list(scored[0]["chromosome"]), list(scored[1]["chromosome"])]
+        while len(next_pop) < population_size:
+            p1, _ = _roulette_wheel_select(scored, rng)
+            p2, _ = _roulette_wheel_select(scored, rng)
+            cut = rng.randint(1, n - 1)
+            c1 = p1[:cut] + p2[cut:]
+            c2 = p2[:cut] + p1[cut:]
+            for child in (c1, c2):
+                if rng.random() < mutation_rate:
+                    idx = rng.randint(0, n - 1)
+                    child[idx] = rng.randint(0, n - 1)
+                next_pop.append(child)
+                if len(next_pop) >= population_size:
+                    break
+        population = next_pop
+
+    return {
+        "n": n,
+        "solved": best_conflicts == 0,
+        "chromosome": best_chrom,
+        "fitness": best_fit,
+        "max_fitness": max_pairs,
+        "conflicts": best_conflicts,
+        "generations_run": solved_gen if solved_gen is not None else generations,
+        "history": history,
     }

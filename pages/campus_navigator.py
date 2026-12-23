@@ -8,7 +8,7 @@ import streamlit.components.v1 as components
 
 from algorithms.astar import astar_search
 from algorithms.bfs import bfs_search
-from algorithms.dfs import dfs_search
+from algorithms.dfs import dfs_recursive_search, dfs_search, find_connected_components
 from algorithms.ids import ids_search
 from algorithms.ucs import ucs_search
 from services.campus_graph import (
@@ -243,8 +243,9 @@ def render_campus_navigator_page():
     with c4:
         heuristic_metric = st.selectbox(
             "A* Heuristic",
-            ["euclidean", "manhattan"],
+            ["euclidean", "manhattan", "diagonal", "dijkstra"],
             disabled=(selected_algo != "A* Search"),
+            help="dijkstra uses h(n) = 0; diagonal uses 8-direction octile distance (Lab 07).",
         )
 
     graph = get_campus_graph()
@@ -274,6 +275,20 @@ def render_campus_navigator_page():
     st.plotly_chart(fig, width="stretch")
 
     # Algorithm-specific trace details
+    if selected_algo == "Breadth-First Search (BFS)" and result.get("node_levels"):
+        with st.expander("BFS Node Levels from Start (Lab 03: level[child] = level[parent] + 1)"):
+            level_df = pd.DataFrame(
+                [{"Location": node, "BFS Level (Depth)": lvl} for node, lvl in result["node_levels"].items()]
+            ).sort_values(["BFS Level (Depth)", "Location"])
+            st.dataframe(level_df, width="stretch", hide_index=True)
+
+    if selected_algo == "Depth-First Search (DFS)":
+        with st.expander("Recursive DFS & Campus Graph Connected Components (Lab 04)"):
+            rec_res = dfs_recursive_search(graph, start_node, goal_node)
+            comp_info = find_connected_components(graph)
+            st.write(f"**Recursive DFS Route:** {' → '.join(rec_res['path']) if rec_res['found'] else 'Not found'} (cost `{rec_res['total_cost']}`, explored `{rec_res['nodes_explored']}`)")
+            st.write(f"**Connected Components:** `{comp_info['count']}` (Fully connected? `{'Yes' if comp_info['is_fully_connected'] else 'No'}`)")
+
     if selected_algo == "Iterative Deepening Search (IDS)" and result.get("iterations"):
         with st.expander("IDS Depth-Limited Iterations Breakdown", expanded=True):
             iter_df = pd.DataFrame(

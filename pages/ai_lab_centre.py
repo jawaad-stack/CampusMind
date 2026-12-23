@@ -8,9 +8,9 @@ import streamlit as st
 
 from algorithms.astar import astar_search
 from algorithms.bfs import bfs_search
-from algorithms.csp import solve_csp_timetable
-from algorithms.dfs import dfs_search
-from algorithms.genetic_algorithm import run_genetic_algorithm
+from algorithms.csp import solve_csp_timetable, solve_n_queens_csp
+from algorithms.dfs import dfs_recursive_search, dfs_search, find_connected_components
+from algorithms.genetic_algorithm import run_genetic_algorithm, solve_n_queens_ga
 from algorithms.hill_climbing import run_hill_climbing
 from algorithms.ids import ids_search
 from algorithms.ucs import ucs_search
@@ -49,14 +49,18 @@ DEFAULT_LAB_SUBJECTS = [
 
 
 def _calculate_grade_helper(obtained, total):
-    """Sample Python function used in Lab 1 demonstration."""
+    """Sample Python function matching the CSC462 Lab 01 Task 4 grade scale (A–F)."""
     pct = round((obtained / total) * 100.0, 2) if total > 0 else 0.0
-    if pct >= 85:
+    if pct >= 91:
         grade = "A"
-    elif pct >= 70:
+    elif pct >= 81:
         grade = "B"
-    elif pct >= 55:
+    elif pct >= 71:
         grade = "C"
+    elif pct >= 61:
+        grade = "D"
+    elif pct >= 50:
+        grade = "E"
     else:
         grade = "F"
     return pct, grade
@@ -132,17 +136,28 @@ def _render_lab_2_python_collections():
         enrolled_set = set(course_list)
         lab_set = {"Artificial Intelligence", "Database Systems"}
         common_courses = enrolled_set.intersection(lab_set)
+        sym_diff = enrolled_set ^ lab_set
 
-        # 4. Dictionary
+        # 4. Dictionary & Tuple-key Dictionary (Lab 02 Activity 6)
         credits_dict = {course: 3 for course in course_list}
+        room_lookup = {
+            ("CSC462", "BSE-4A"): "Academic Block 2 - Room 204",
+            ("CSC211", "BSE-4A"): "Academic Block 1 - Room 108",
+            ("CSC301", "BSE-4A"): "Academic Block 2 - Lab 3",
+        }
 
-        st.success("Executed List, Tuple, Set, and Dictionary operations!")
+        # 5. List Slicing & Reversal (Lab 02)
+        first_two = course_list[:2]
+        reversed_list = course_list[::-1]
+
+        st.success("Executed List, Slicing, Tuple, Set (intersection & symmetric difference), and Dictionary operations!")
         st.markdown(
             f"""
-            - **List (indexing `course_list[0]` & iteration):** First=`{course_list[0]}`, Last=`{course_list[-1]}`, Full List=`{course_list}`
+            - **List (indexing `course_list[0]` & slicing):** First=`{course_list[0]}`, Last=`{course_list[-1]}`, Slice `[:2]`=`{first_two}`, Reversed `[::-1]`=`{reversed_list}`
             - **Tuple (unpacked):** Name=`{name_val}`, Reg=`{reg_val}`, Semester=`{sem_val}`
-            - **Set (unique & intersection with `{lab_set}`):** Common=`{common_courses}`
+            - **Set (intersection & symmetric difference `A ^ B` with `{lab_set}`):** Common=`{common_courses}`, Symmetric Diff=`{sym_diff}`
             - **Dictionary (`course: credit_hours`):** `{credits_dict}` (Total Credits: `{sum(credits_dict.values())}`)
+            - **Tuple-Key Dictionary (Lab 02 Activity 6):** `room_lookup[("CSC462", "BSE-4A")]` = `{room_lookup[("CSC462", "BSE-4A")]}`
             """
         )
 
@@ -157,8 +172,21 @@ def _render_lab_search(algo_key, title, explanation):
     goal = c2.selectbox("Goal Location", locs, index=locs.index("Junaid Zaidi Library"), key=f"lab_{algo_key}_goal")
 
     metric = "euclidean"
+    dfs_mode = "Iterative (Stack)"
     if algo_key == "astar":
-        metric = st.radio("Heuristic Metric", ["euclidean", "manhattan"], horizontal=True, key="lab_astar_metric")
+        metric = st.radio(
+            "Heuristic Metric (Lab 07)",
+            ["euclidean", "manhattan", "diagonal", "dijkstra"],
+            horizontal=True,
+            key="lab_astar_metric",
+        )
+    elif algo_key == "dfs":
+        dfs_mode = st.radio(
+            "DFS Variant (Lab 04)",
+            ["Iterative (Stack)", "Recursive"],
+            horizontal=True,
+            key="lab_dfs_mode",
+        )
 
     if st.button(f"Run {title}", type="primary", key=f"run_lab_{algo_key}"):
         graph = get_campus_graph()
@@ -166,7 +194,7 @@ def _render_lab_search(algo_key, title, explanation):
         if algo_key == "bfs":
             res = bfs_search(graph, start, goal)
         elif algo_key == "dfs":
-            res = dfs_search(graph, start, goal)
+            res = dfs_recursive_search(graph, start, goal) if dfs_mode == "Recursive" else dfs_search(graph, start, goal)
         elif algo_key == "ids":
             res = ids_search(graph, start, goal)
         elif algo_key == "ucs":
@@ -183,6 +211,15 @@ def _render_lab_search(algo_key, title, explanation):
         st.success("Route: " + (" -> ".join(res["path"]) if res["found"] else "Not reachable"))
         st.caption("Visited/Explored Order: " + " -> ".join(res["visited_order"]))
 
+        if algo_key == "bfs" and res.get("node_levels"):
+            st.markdown("**BFS Node Levels (Lab 03: `level[child] = level[parent] + 1`)**")
+            lvl_df = pd.DataFrame(
+                [{"Location": n, "Level": l} for n, l in res["node_levels"].items()]
+            ).sort_values(["Level", "Location"])
+            st.dataframe(lvl_df, width="stretch", hide_index=True)
+        if algo_key == "dfs":
+            comp_info = find_connected_components(graph)
+            st.info(f"**Connected Components (Lab 04 application):** Found `{comp_info['count']}` component(s) (Fully connected: `{'Yes' if comp_info['is_fully_connected'] else 'No'}`).")
         if algo_key == "ids" and res.get("iterations"):
             st.dataframe(pd.DataFrame(res["iterations"]), width="stretch", hide_index=True)
         if algo_key == "astar" and res.get("node_metrics"):
@@ -216,41 +253,59 @@ def _render_lab_8_hill_climbing():
 
 
 def _render_lab_9_genetic_algorithm():
-    st.subheader("Lab 9: Genetic Algorithm")
+    st.subheader("Lab 9: Genetic Algorithm (Roulette Wheel & Tournament Selection)")
     st.info(
-        "Evolves a population of timetable chromosomes using fitness evaluation, tournament selection, "
-        "single-point crossover, mutation, and elitism."
+        "Evolves a population of timetable chromosomes using fitness evaluation, **Roulette Wheel** or "
+        "Tournament selection, single-point crossover, mutation, and elitism."
     )
-    c1, c2 = st.columns(2)
+    c1, c2, c3 = st.columns(3)
     pop = c1.slider("Population Size", 6, 24, 12, step=2, key="lab_ga_pop")
     gens = c2.slider("Generations", 5, 35, 20, step=5, key="lab_ga_gen")
+    sel_lbl = c3.selectbox("Selection Operator (Lab 10)", ["Roulette Wheel", "Tournament"], key="lab_ga_sel")
+    sel_key = "roulette" if "Roulette" in sel_lbl else "tournament"
     if st.button("Run Genetic Algorithm Demo", type="primary"):
-        res = run_genetic_algorithm(DEFAULT_LAB_SUBJECTS, population_size=pop, generations=gens, seed=42)
+        res = run_genetic_algorithm(
+            DEFAULT_LAB_SUBJECTS,
+            population_size=pop,
+            generations=gens,
+            selection_method=sel_key,
+            seed=42,
+        )
         st.metric("Final Best Fitness", res["final_score"])
         fig = px.line(
             pd.DataFrame(res["generation_history"]),
             x="Generation",
             y=["Best Fitness", "Average Fitness"],
             markers=True,
-            title="GA Fitness Across Generations",
+            title=f"GA Fitness Across Generations ({sel_lbl})",
         )
         st.plotly_chart(fig, width="stretch")
         st.dataframe(pd.DataFrame(assignment_to_rows(res["final_assignment"], res["variables"], "GA")), width="stretch", hide_index=True)
 
+    with st.expander("Classic Lab 10 Graded Task: 8-Queens Problem via Genetic Algorithm"):
+        if st.button("Solve 8-Queens with GA (Roulette Wheel)", key="lab_8q_ga_btn"):
+            q_res = solve_n_queens_ga(n=8, population_size=60, generations=250, seed=42)
+            st.write(f"**Solved?** `{q_res['solved']}` | **Generations:** `{q_res['generations_run']}` | **Conflicts:** `{q_res['conflicts']}` | **Chromosome (col → row):** `{q_res['chromosome']}`")
+            if q_res["chromosome"]:
+                board = [["Q" if q_res["chromosome"][c] == r else "." for c in range(8)] for r in range(8)]
+                st.code("\n".join(" ".join(row) for row in board))
+
 
 def _render_lab_10_csp():
-    st.subheader("Lab 10: Constraint Satisfaction Problem (CSP)")
+    st.subheader("Lab 10: Constraint Satisfaction Problem (CSP + AC-3)")
     st.info(
-        "Assigns study session variables to (Day, Time Slot) domains using Backtracking, MRV variable ordering, "
-        "and Forward Checking constraint propagation."
+        "Assigns study session variables to (Day, Time Slot) domains using **Node Consistency**, "
+        "**Arc Consistency (AC-3)**, Backtracking with MRV ordering, and **Forward Checking**."
     )
     max_consec = st.slider("Max Consecutive Sessions / Day", 1, 3, 2, key="lab_csp_consec")
     if st.button("Run CSP Backtracking Solver", type="primary"):
-        res = solve_csp_timetable(DEFAULT_LAB_SUBJECTS, max_consecutive_per_day=max_consec)
-        c1, c2, c3 = st.columns(3)
+        res = solve_csp_timetable(DEFAULT_LAB_SUBJECTS, max_consecutive_per_day=max_consec, use_ac3=True)
+        prop = res.get("propagation_summary", {})
+        c1, c2, c3, c4 = st.columns(4)
         c1.metric("Solved?", "Yes" if res["found"] else "No")
         c2.metric("Score", res["score"])
-        c3.metric("Backtracks", res["backtracks"])
+        c3.metric("Node/AC-3 Pruned", f"{prop.get('node_consistency_pruned', 0)}/{prop.get('ac3_pruned', 0)}")
+        c4.metric("Backtracks", res["backtracks"])
         if res["found"]:
             st.success(res["reason"])
             st.dataframe(pd.DataFrame(assignment_to_rows(res["assignment"], res["variables"], "CSP")), width="stretch", hide_index=True)
@@ -258,6 +313,14 @@ def _render_lab_10_csp():
             st.dataframe(pd.DataFrame(res["trace_steps"][:15]), width="stretch", hide_index=True)
         else:
             st.error(res["reason"])
+
+    with st.expander("Classic Lab 11 Graded Task: 4-Queens Problem via CSP"):
+        if st.button("Solve 4-Queens as CSP", key="lab_4q_csp_btn"):
+            q_res = solve_n_queens_csp(n=4)
+            st.write(f"**Solved?** `{q_res['found']}` | **Backtracks:** `{q_res['backtracks']}` | **Assignment (col → row):** `{q_res['assignment']}`")
+            if q_res["found"]:
+                board = [["Q" if q_res["assignment"][c] == r else "." for c in range(4)] for r in range(4)]
+                st.code("\n".join(" ".join(row) for row in board))
 
 
 def _render_lab_11_intro_prolog():
@@ -302,6 +365,28 @@ def _render_lab_12_complex_kb():
             st.error(f"`{stud}` is NOT eligible for `{course}`. Missing: `{elig['missing_prerequisites']}`.")
         st.markdown(f"**Recursive Prerequisites (`depends_on({course}, Prereq)`)**")
         st.dataframe(pd.DataFrame(chain["results"]), width="stretch", hide_index=True)
+
+
+    with st.expander("Lab 13/14 Prolog Extensions (Multi-hop, Arithmetic & Study Advisor)"):
+        ext_q = st.selectbox(
+            "Select Extension Query",
+            [
+                f"classmate({stud}, Peer, Course)",
+                "semester_standing(4, Status)",
+                "total_credits_list([artificial_intelligence, database_systems, software_engineering_core], Total)",
+                "study_package_advice(5, 3, Plan)",
+            ],
+            key="lab12_ext_q",
+        )
+        if st.button("Run Lab 13/14 Prolog Query", key="lab12_ext_btn"):
+            ext_res = run_prolog_query(ext_q)
+            st.code(f"?- {ext_res['query']}", language="prolog")
+            if ext_res["success"] and ext_res["results"]:
+                st.dataframe(pd.DataFrame(ext_res["results"]), width="stretch", hide_index=True)
+            elif ext_res["success"]:
+                st.write("**Result:** `true`")
+            else:
+                st.warning("Result: `false`")
 
 
 def _render_lab_13_expert_system():

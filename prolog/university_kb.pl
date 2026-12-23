@@ -182,3 +182,63 @@ academic_relationship(Student, Course) :-
 needs_academic_attention(Student, Course) :-
     (attendance_pct(Student, Course, Pct), Pct < 75) ;
     missing_prerequisite(Student, Course, _).
+
+% =============================================================================
+% LAB 13 & LAB 14 EXTENSIONS (Multi-hop Relations, Arithmetic, format/2, Advisor)
+% =============================================================================
+
+% --- Course credit hours (facts for arithmetic rules) ---
+course_credits(programming_fundamentals, 4).
+course_credits(object_oriented_programming, 4).
+course_credits(discrete_structures, 3).
+course_credits(data_structures, 4).
+course_credits(database_systems, 4).
+course_credits(software_engineering_core, 3).
+course_credits(computer_networks, 3).
+course_credits(artificial_intelligence, 3).
+course_credits(machine_learning, 3).
+course_credits(digital_logic_design, 4).
+
+% Rule 9 (Lab 13 multi-hop relation): Two distinct students enrolled in the same course.
+classmate(Student1, Student2, Course) :-
+    enrolled(Student1, Course),
+    enrolled(Student2, Course),
+    Student1 \= Student2.
+
+% Rule 10 (Lab 13 multi-hop relation): Two distinct students sharing the same instructor.
+shared_instructor(Student1, Student2, Instructor) :-
+    student_instructor(Student1, Instructor, _),
+    student_instructor(Student2, Instructor, _),
+    Student1 \= Student2.
+
+% Rule 11 (Lab 13 constant + variable clauses with arithmetic `is`, analogous to whatGrade/1):
+semester_standing(1, 'Freshman - Semester 1').
+semester_standing(2, 'Freshman - Semester 2').
+semester_standing(Other, Status) :-
+    integer(Other),
+    Other > 2,
+    Remaining is 8 - Other,
+    format(atom(Status), 'Upperclassman (~w semester(s) remaining)', [Remaining]).
+
+% Rule 12 (Lab 13 recursive arithmetic over a list of courses, analogous to equivalent resistance):
+total_credits_list([], 0).
+total_credits_list([Course|Rest], TotalCredits) :-
+    course_credits(Course, Credits),
+    total_credits_list(Rest, RestTotal),
+    TotalCredits is Credits + RestTotal.
+
+% Rule 13 (Lab 13 write/1 & format/2 formatted explanation inside a KB rule):
+describe_enrollment(Student, Course) :-
+    enrolled(Student, Course),
+    teaches(Instructor, Course),
+    course_credits(Course, Credits),
+    format('~w is enrolled in ~w (~w cr.) taught by ~w.~n', [Student, Course, Credits, Instructor]).
+
+% Rule 14 (Lab 14 Prolog Expert Advisor, analogous to tourist checkpackage(Day, Cost)):
+study_package_advice(DaysAvailable, HoursPerDay, crash_review) :-
+    DaysAvailable > 0, DaysAvailable < 4, HoursPerDay >= 2, !.
+study_package_advice(DaysAvailable, HoursPerDay, balanced_plan) :-
+    DaysAvailable >= 4, DaysAvailable =< 7, HoursPerDay >= 2, !.
+study_package_advice(DaysAvailable, HoursPerDay, intensive_mastery) :-
+    DaysAvailable > 7, HoursPerDay >= 3, !.
+study_package_advice(_, _, light_revision).

@@ -26,8 +26,8 @@ def ucs_search(graph, start, goal):
             "optimal_note": "Optimal for weighted graphs with non-negative edge costs.",
         }
 
-    counter = 0
-    priority_queue = [(0.0, counter, start)]
+    # Tie-break equal cumulative costs alphabetically by node name (Lab 06).
+    priority_queue = [(0.0, start)]
     best_cost = {start: 0.0}
     parent = {start: None}
     expanded_order = []
@@ -35,7 +35,7 @@ def ucs_search(graph, start, goal):
     found = False
 
     while priority_queue:
-        current_cost, _, current = heapq.heappop(priority_queue)
+        current_cost, current = heapq.heappop(priority_queue)
 
         # Skip outdated heap entries or already expanded nodes.
         if current in expanded_set or current_cost > best_cost.get(current, float("inf")):
@@ -53,8 +53,7 @@ def ucs_search(graph, start, goal):
             if new_cost < best_cost.get(neighbor, float("inf")):
                 best_cost[neighbor] = new_cost
                 parent[neighbor] = current
-                counter += 1
-                heapq.heappush(priority_queue, (new_cost, counter, neighbor))
+                heapq.heappush(priority_queue, (new_cost, neighbor))
 
     path = []
     if found:

@@ -6,11 +6,25 @@ import time
 
 
 def compute_heuristic(pos_a, pos_b, metric="euclidean"):
-    """Calculate heuristic distance h(n) between two 2D coordinate tuples."""
+    """
+    Calculate heuristic distance h(n) between two 2D coordinate tuples (Lab 07).
+
+    Supported metrics:
+    - euclidean: straight-line distance sqrt(dx^2 + dy^2)
+    - manhattan: 4-direction grid distance |dx| + |dy|
+    - diagonal: 8-direction octile distance D*(dx+dy) + (D2-2*D)*min(dx,dy)
+    - dijkstra: h(n) = 0 (reduces A* to Uniform Cost / Dijkstra's algorithm)
+    """
+    if metric == "dijkstra":
+        return 0.0
     dx = abs(pos_a[0] - pos_b[0])
     dy = abs(pos_a[1] - pos_b[1])
     if metric == "manhattan":
         return round(dx + dy, 2)
+    if metric == "diagonal":
+        d_step = 1.0
+        d_diag = math.sqrt(2.0)
+        return round(d_step * (dx + dy) + (d_diag - 2.0 * d_step) * min(dx, dy), 2)
     return round(math.hypot(dx, dy), 2)
 
 
@@ -93,6 +107,12 @@ def astar_search(graph, positions, start, goal, metric="euclidean"):
         path.reverse()
 
     elapsed_ms = round((time.perf_counter() - start_time) * 1000, 4)
+    optimal_notes = {
+        "euclidean": "Optimal with admissible Euclidean heuristic h(n).",
+        "manhattan": "Optimal on 4-direction grids; may overestimate diagonal moves.",
+        "diagonal": "Octile/Diagonal heuristic for 8-direction movement (Lab 07).",
+        "dijkstra": "h(n) = 0 — reduces A* to Dijkstra's algorithm / UCS (Lab 07).",
+    }
     return {
         "algorithm": "A* Search",
         "found": found,
@@ -104,5 +124,5 @@ def astar_search(graph, positions, start, goal, metric="euclidean"):
         "node_metrics": node_metrics,
         "heuristic_metric": metric,
         "execution_time_ms": elapsed_ms,
-        "optimal_note": "Optimal with admissible Euclidean heuristic.",
+        "optimal_note": optimal_notes.get(metric, "Optimal when heuristic h(n) is admissible."),
     }

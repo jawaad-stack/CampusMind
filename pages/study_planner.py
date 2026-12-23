@@ -142,13 +142,16 @@ def render_study_planner_page():
     # Tab 1: Constraint Satisfaction Problem (CSP)
     # ------------------------------------------------------------------
     with tab_csp:
-        st.subheader("Constraint Satisfaction Problem (CSP) with Forward Checking")
+        st.subheader("Constraint Satisfaction Problem (CSP) with AC-3 & Forward Checking")
+        use_ac3 = st.checkbox("Enable AC-3 Arc Consistency Propagation before Backtracking (Lab 11)", value=True, key="csp_ac3_toggle")
         csp_res = solve_csp_timetable(
             subjects,
             unavailable_slots=unavailable_slots,
             preferred_time=preferred_time,
             max_consecutive_per_day=max_consecutive,
+            use_ac3=use_ac3,
         )
+        prop = csp_res.get("propagation_summary", {})
 
         with st.expander("CSP Problem Formulation (Variables, Domains, Constraints)", expanded=False):
             st.write(f"**Variables ({len(csp_res['variables'])} study sessions):**", [v["var_id"] for v in csp_res["variables"]])
@@ -158,9 +161,9 @@ def render_study_planner_page():
                 for rule in rules:
                     st.markdown(f"- {rule}")
             st.info(
-                "**Constraint Propagation (Forward Checking):** Whenever a session is assigned to a slot, "
-                "that slot (and any slot violating the consecutive limit) is removed from remaining unassigned variables' domains. "
-                "If any domain becomes empty, the solver backtracks immediately."
+                f"**Constraint Propagation (Lab 11):** Node Consistency pruned **{prop.get('node_consistency_pruned', 0)}** unary-invalid slot(s); "
+                f"AC-3 Arc Consistency pruned **{prop.get('ac3_pruned', 0)}** binary-incompatible value(s) before backtracking. "
+                "During search, **Forward Checking** removes newly conflicting values from remaining variables' domains and backtracks immediately if any domain empties."
             )
 
         m1, m2, m3, m4 = st.columns(4)
@@ -233,10 +236,16 @@ def render_study_planner_page():
     # ------------------------------------------------------------------
     with tab_ga:
         st.subheader("Genetic Algorithm (GA) Timetable Evolution")
-        g1, g2, g3 = st.columns(3)
+        g1, g2, g3, g4 = st.columns([1, 1, 1, 1.2])
         pop_size = g1.slider("Population Size", min_value=6, max_value=30, value=14, step=2)
         generations = g2.slider("Generations", min_value=5, max_value=50, value=25, step=5)
         mut_rate = g3.slider("Mutation Rate", min_value=0.05, max_value=0.40, value=0.15, step=0.05)
+        selection_label = g4.selectbox(
+            "Parent Selection (Lab 10)",
+            ["Roulette Wheel (Lab 10)", "Tournament Selection"],
+            key="ga_selection_method",
+        )
+        selection_key = "roulette" if "Roulette" in selection_label else "tournament"
 
         ga_res = run_genetic_algorithm(
             subjects,
@@ -246,6 +255,7 @@ def render_study_planner_page():
             population_size=pop_size,
             generations=generations,
             mutation_rate=mut_rate,
+            selection_method=selection_key,
         )
 
         gm1, gm2, gm3, gm4 = st.columns(4)

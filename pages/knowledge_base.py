@@ -66,12 +66,19 @@ def render_knowledge_base_page():
             "All instructors teaching a student's enrolled courses?": ("student", "student_instructor({val}, Instructor, Course)"),
             "All direct & indirect (recursive) prerequisites for a course?": ("course", "depends_on({val}, Prerequisite)"),
             "Courses needing academic attention (attendance < 75% OR missing prereq)?": ("student", "needs_academic_attention({val}, Course)"),
+            "Classmates sharing a course with a student? (Lab 13 multi-hop)": ("student", "classmate({val}, Peer, Course)"),
+            "Peers sharing an instructor with a student? (Lab 13 multi-hop)": ("student", "shared_instructor({val}, Peer, Instructor)"),
+            "Semester standing via arithmetic `is` (Lab 13 constant+variable)?": ("static", "semester_standing(4, Status)"),
+            "Total credits of a course list via recursive arithmetic (Lab 13)?": ("static", "total_credits_list([artificial_intelligence, database_systems, software_engineering_core], Total)"),
+            "Prolog study plan advisor (Lab 14 checkpackage style)?": ("static", "study_package_advice(5, 3, Plan)"),
         }
 
         chosen_question = st.selectbox("Select a question", list(query_templates.keys()))
         param_kind, template = query_templates[chosen_question]
 
-        if param_kind == "department":
+        if param_kind == "static":
+            param_val = ""
+        elif param_kind == "department":
             param_val = st.selectbox("Select Department", DEPARTMENTS)
         elif param_kind == "course":
             param_val = st.selectbox("Select Course", COURSES, index=COURSES.index("artificial_intelligence"))
@@ -80,7 +87,7 @@ def render_knowledge_base_page():
         else:
             param_val = st.selectbox("Select Student", STUDENTS)
 
-        prolog_query = template.format(val=param_val)
+        prolog_query = template if param_kind == "static" else template.format(val=param_val)
         st.code(f"?- {prolog_query}.", language="prolog")
 
         try:

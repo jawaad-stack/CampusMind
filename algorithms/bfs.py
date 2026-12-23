@@ -37,6 +37,7 @@ def bfs_search(graph, start, goal):
             "nodes_explored": 0,
             "hops": 0,
             "total_cost": 0.0,
+            "node_levels": {},
             "execution_time_ms": round((time.perf_counter() - start_time) * 1000, 4),
             "optimal_note": "Optimal for fewest edges (unweighted), not weighted distance.",
         }
@@ -44,6 +45,7 @@ def bfs_search(graph, start, goal):
     queue = deque([start])
     visited = {start}
     parent = {start: None}
+    levels = {start: 0}
     visited_order = []
 
     found = False
@@ -59,6 +61,7 @@ def bfs_search(graph, start, goal):
             if neighbor not in visited:
                 visited.add(neighbor)
                 parent[neighbor] = current
+                levels[neighbor] = levels[current] + 1
                 queue.append(neighbor)
 
     path = []
@@ -78,6 +81,7 @@ def bfs_search(graph, start, goal):
         "nodes_explored": len(visited_order),
         "hops": max(len(path) - 1, 0),
         "total_cost": calculate_path_cost(graph, path),
+        "node_levels": levels,
         "execution_time_ms": elapsed_ms,
         "optimal_note": "Optimal for fewest edges (unweighted); ignores edge weights.",
     }

@@ -75,6 +75,76 @@ def _forward_check(domains, unassigned_vars, assigned_value, assignment, max_con
     return pruned_domains, pruned_count, None
 
 
+def apply_node_consistency(variables, all_valid_slots):
+    """
+    Node Consistency (Lab 11): enforce unary constraints on every variable domain.
+
+    Removes slots after each subject's exam deadline cutoff (max_day_index)
+    and counts how many domain values were pruned.
+    """
+    domains = {}
+    pruned_count = 0
+    for var in variables:
+        allowed = [
+            (day, slot)
+            for (day, slot) in all_valid_slots
+            if DAY_INDEX[day] <= var["max_day_index"]
+        ]
+        pruned_count += len(all_valid_slots) - len(allowed)
+        domains[var["var_id"]] = allowed
+    return domains, pruned_count
+
+
+def _binary_arc_compatible(val_x, val_y, max_consecutive_per_day):
+    """Check binary compatibility between two study session slot assignments."""
+    if val_x == val_y:
+        return False
+    if val_x[0] == val_y[0] and max_consecutive_per_day == 1:
+        if abs(SLOT_INDEX[val_x[1]] - SLOT_INDEX[val_y[1]]) == 1:
+            return False
+    return True
+
+
+def apply_ac3(variables, domains, max_consecutive_per_day):
+    """
+    Arc Consistency (AC-3, Lab 11): propagate binary constraints across variable arcs
+    until every remaining value in Xi's domain has at least one compatible value in Xj's domain.
+    """
+    working_domains = {v["var_id"]: list(domains[v["var_id"]]) for v in variables}
+    var_ids = [v["var_id"] for v in variables]
+    queue = [(xi, xj) for xi in var_ids for xj in var_ids if xi != xj]
+    pruned_count = 0
+    ac3_trace = []
+
+    while queue:
+        xi, xj = queue.pop(0)
+        revised = False
+        new_dom = []
+        for vx in working_domains[xi]:
+            if any(_binary_arc_compatible(vx, vy, max_consecutive_per_day) for vy in working_domains[xj]):
+                new_dom.append(vx)
+            else:
+                revised = True
+                pruned_count += 1
+        if revised:
+            working_domains[xi] = new_dom
+            if len(ac3_trace) < 40:
+                ac3_trace.append(
+                    {
+                        "Arc": f"{xi} -> {xj}",
+                        "Remaining Values": len(new_dom),
+                        "Status": "Domain wiped out!" if not new_dom else "Pruned incompatible value(s)",
+                    }
+                )
+            if not new_dom:
+                return working_domains, False, pruned_count, ac3_trace
+            for xk in var_ids:
+                if xk != xi and xk != xj:
+                    queue.append((xk, xi))
+
+    return working_domains, True, pruned_count, ac3_trace
+
+
 def solve_csp_timetable(
     subjects,
     unavailable_slots=None,
@@ -83,6 +153,7 @@ def solve_csp_timetable(
     active_days=None,
     active_slots=None,
     max_backtracks=5000,
+    use_ac3=True,
 ):
     """
     Solve weekly study scheduling as a Constraint Satisfaction Problem (CSP).
@@ -129,23 +200,54 @@ def solve_csp_timetable(
             "execution_time_ms": round((time.perf_counter() - start_time) * 1000, 4),
         }
 
-    # Build initial domains after applying Unary Constraints.
-    initial_domains = {}
+    # Node Consistency (Unary Constraints) + value ordering
+    initial_domains, node_pruned = apply_node_consistency(variables, all_valid_slots)
     for var in variables:
-        allowed_for_var = [
-            (day, slot)
-            for (day, slot) in all_valid_slots
-            if DAY_INDEX[day] <= var["max_day_index"]
-        ]
-        # Value ordering: prefer student's preferred study time, then earlier days for High priority.
-        allowed_for_var.sort(
+        initial_domains[var["var_id"]].sort(
             key=lambda ds: (
                 0 if ds[1] == preferred_time else 1,
                 DAY_INDEX[ds[0]],
                 SLOT_INDEX[ds[1]],
             )
         )
-        initial_domains[var["var_id"]] = allowed_for_var
+
+    propagation_summary = {
+        "node_consistency_pruned": node_pruned,
+        "ac3_enabled": use_ac3,
+        "ac3_pruned": 0,
+        "ac3_consistent": True,
+        "ac3_trace": [],
+    }
+
+    # Arc Consistency (AC-3) before backtracking search
+    if use_ac3 and all(initial_domains[v["var_id"]] for v in variables):
+        initial_domains, ac3_ok, ac3_pruned, ac3_trace = apply_ac3(
+            variables, initial_domains, max_consecutive_per_day
+        )
+        propagation_summary.update(
+            {
+                "ac3_pruned": ac3_pruned,
+                "ac3_consistent": ac3_ok,
+                "ac3_trace": ac3_trace,
+            }
+        )
+        if not ac3_ok:
+            return {
+                "algorithm": "Constraint Satisfaction Problem (CSP)",
+                "found": False,
+                "reason": "AC-3 Arc Consistency proved no valid solution exists (domain wiped out before search).",
+                "variables": variables,
+                "initial_domains": initial_domains,
+                "constraints_summary": constraints_summary,
+                "propagation_summary": propagation_summary,
+                "assignment": {},
+                "score": 0.0,
+                "breakdown": {"is_valid": False},
+                "trace_steps": [],
+                "backtracks": 0,
+                "nodes_visited": 0,
+                "execution_time_ms": round((time.perf_counter() - start_time) * 1000, 4),
+            }
 
     # Early global/unary feasibility checks
     empty_vars = [v["var_id"] for v in variables if not initial_domains[v["var_id"]]]
@@ -157,6 +259,7 @@ def solve_csp_timetable(
             "variables": variables,
             "initial_domains": initial_domains,
             "constraints_summary": constraints_summary,
+            "propagation_summary": propagation_summary,
             "assignment": {},
             "score": 0.0,
             "breakdown": {"is_valid": False},
@@ -177,6 +280,7 @@ def solve_csp_timetable(
             "variables": variables,
             "initial_domains": initial_domains,
             "constraints_summary": constraints_summary,
+            "propagation_summary": propagation_summary,
             "assignment": {},
             "score": 0.0,
             "breakdown": {"is_valid": False},
@@ -268,6 +372,7 @@ def solve_csp_timetable(
             "variables": variables,
             "initial_domains": initial_domains,
             "constraints_summary": constraints_summary,
+            "propagation_summary": propagation_summary,
             "assignment": {},
             "score": 0.0,
             "breakdown": {"is_valid": False},
@@ -291,6 +396,7 @@ def solve_csp_timetable(
         "variables": variables,
         "initial_domains": initial_domains,
         "constraints_summary": constraints_summary,
+        "propagation_summary": propagation_summary,
         "assignment": solution,
         "score": score,
         "breakdown": breakdown,
@@ -298,4 +404,68 @@ def solve_csp_timetable(
         "backtracks": stats["backtracks"],
         "nodes_visited": stats["nodes_visited"],
         "execution_time_ms": elapsed_ms,
+    }
+
+
+def solve_n_queens_csp(n=4):
+    """
+    Solve the N-Queens problem using CSP Backtracking + Forward Checking
+    (Lab 11 Graded Task 1: 4-Queens Problem).
+
+    Variables: columns 0..n-1. Domains: rows 0..n-1.
+    Binary constraints: no two queens share the same row or diagonal.
+    """
+    variables = list(range(n))
+    initial_domains = {col: list(range(n)) for col in variables}
+    backtracks = 0
+    trace = []
+
+    def is_safe(col, row, assignment):
+        for other_col, other_row in assignment.items():
+            if other_row == row or abs(other_row - row) == abs(other_col - col):
+                return False
+        return True
+
+    def backtrack(assignment, domains):
+        nonlocal backtracks
+        if len(assignment) == n:
+            return dict(assignment)
+        col = min((c for c in variables if c not in assignment), key=lambda c: len(domains[c]))
+        for row in domains[col]:
+            if not is_safe(col, row, assignment):
+                continue
+            assignment[col] = row
+            new_domains = {}
+            wiped = False
+            for other in variables:
+                if other not in assignment:
+                    filtered = [r for r in domains[other] if is_safe(other, r, assignment)]
+                    if not filtered:
+                        wiped = True
+                        break
+                    new_domains[other] = filtered
+            if len(trace) < 30:
+                trace.append(
+                    {
+                        "Step": len(trace) + 1,
+                        "Column": f"Q{col + 1}",
+                        "Tried Row": row + 1,
+                        "Status": "Backtrack (FC wiped domain)" if wiped else "Consistent",
+                    }
+                )
+            if not wiped:
+                res = backtrack(assignment, new_domains)
+                if res is not None:
+                    return res
+            backtracks += 1
+            del assignment[col]
+        return None
+
+    solution = backtrack({}, initial_domains)
+    return {
+        "n": n,
+        "found": solution is not None,
+        "assignment": solution or {},
+        "backtracks": backtracks,
+        "trace": trace,
     }
